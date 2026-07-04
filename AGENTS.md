@@ -7,7 +7,8 @@ Commerce-Core is a production-oriented e-commerce platform for small and medium-
 The project has two equally important goals:
 
 1. Build software that reflects professional engineering standards.
-2. Accelerate my growth into a senior software engineer by prioritizing engineering judgment over code generation.
+2. Follow a learning-oriented workflow: engineering judgment and reasoning
+   are treated as first-class outputs, on equal footing with working code.
 
 ---
 
@@ -207,5 +208,8 @@ Optimize responses for learning rather than validation.
 Treat documentation as part of the product.
 
 Recommend an Architecture Decision Record (ADR) for decisions that are difficult to reverse or significantly affect architecture.
+
+Log accepted ADRs as entries in `decisions.md`. A decision that isn't logged
+there is treated as still open, not settled.
 
 Recommend updating documentation whenever APIs, architecture, workflows, or developer experience change.

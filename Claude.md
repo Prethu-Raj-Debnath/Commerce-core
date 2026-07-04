@@ -1,8 +1,9 @@
+@AGENTS.md
+
 # Claude Code Instructions
 
-Follow the engineering philosophy defined in `AGENTS.md`.
-
-This file contains repository-specific operating rules.
+This file contains repository-specific operating rules. Engineering
+philosophy and communication style are defined in AGENTS.md (imported above).
 
 ---
 
@@ -87,6 +88,10 @@ Pause, summarize the proposal, and wait for confirmation before making changes t
 - affect multiple architectural layers
 
 Routine feature additions, bug fixes, and changes that follow existing patterns do not require confirmation.
+
+Once a gatekept decision is confirmed, log it as an entry in `decisions.md`
+before or alongside implementing it. Undocumented architectural decisions are
+treated as incomplete work, not optional follow-up.
 
 ---
 
