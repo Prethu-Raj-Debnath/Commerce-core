@@ -2,86 +2,75 @@
 
 This document defines the intended scope of Commerce-Core.
 
-Its purpose is to prevent unnecessary feature creep and maintain a clear distinction between Version 1, future enhancements, and features that are intentionally outside the project's goals.
+Its purpose is to prevent unnecessary feature creep and maintain a clear distinction between the Core Release, near-term enhancements, longer-term future work, and features intentionally outside the project's goals.
+
+Nothing described here as postponed is abandoned. Sequencing protects finishing a real, deployable product — the biggest risk on a solo, part-time timeline is not a missing feature, it's an unfinished one.
 
 ---
 
-# Version 1 (MVP)
+# Version 1 — Core Release
 
-The first version focuses on delivering a complete, production-oriented commerce foundation.
+Must be built, deployed, and functioning end-to-end before any Enhancement Backlog work begins (see Scope Management Rules). This is the release that gets demoed, documented, and put on a resume.
 
-## Customer Experience
+## Phase A — Foundation
+
+* Authentication (registration, login, guest checkout, password reset)
+* Role-based authorization (Customer, Admin)
+* Database schema and migrations
+* Product catalog — attribute-based, so it can support more than one product vertical without a schema rewrite
+* Categories
+* Product variants
+* Variant-level inventory tracking
+* Product images
+
+## Phase B — Storefront
 
 * Home page
 * Product listing
-* Product details
-* Product search
+* Product detail page
 * Category browsing
-* Collection browsing
-* Product filtering
-* Shopping cart
+* Basic product search (keyword)
+* Basic filtering (category, price, availability)
+* SEO: metadata generation, sitemap.xml, robots.txt, canonical URLs, basic JSON-LD for products
+
+## Phase C — Commerce
+
+* Shopping cart (guest + persistent for logged-in customers)
 * Checkout
-* Order confirmation
-* Customer authentication
-* Customer profile
-* Order history
-* Wishlist (optional, if time permits)
+* Stripe integration — isolated in a dedicated service module (e.g. `paymentService.ts`). All Stripe SDK calls live there and nowhere else. This is separation of concerns, not a multi-provider abstraction — no provider interface, no pluggability layer, until a second provider is an actual requirement.
+* Order creation and confirmation
+* Order confirmation email (free-tier transactional email provider)
+* Customer-facing order history
 
----
+## Phase D — Admin
 
-## Store Administration
-
-* Dashboard overview
-* Product management
-* Category management
-* Collection management
+* Dashboard overview (basic)
+* Product CRUD
+* Category and collection management
 * Inventory management
 * Order management
-* Customer management
-* Coupon management
-* Media management
-* Basic sales analytics
+* Customer list
+
+**At the end of Phase D, Commerce-Core is a real, deployable, demoable store.** This is the checkpoint to polish, document, and present — not a placeholder on the way to somewhere else.
 
 ---
 
-## Commerce Features
+# Version 1 — Enhancement Backlog
 
-* Product variants
-* Inventory tracking
-* Coupon system
-* Discount management
-* Order lifecycle
-* Shipping configuration
-* Payment abstraction
-* Tax-ready architecture
-* Email notifications
+Postponed intentionally. Do not start until Phases A–D are deployed and working end-to-end.
 
----
-
-## Engineering Features
-
-* Authentication & Authorization
-* RBAC
-* Server-side rendering
-* SEO optimization
-* Metadata generation
-* Sitemap
-* Structured data
-* Image optimization
-* Logging
-* Error handling
-* Validation
-* Rate limiting
-* Testing
-* CI/CD
-* Deployment
-* API documentation
+* Coupons and discounts (percentage, fixed amount, expiry, usage limits)
+* Wishlist
+* Basic analytics (totals: orders, revenue, products, customers — no charts, no dashboards)
+* Homepage content management
+* Advanced filtering/sorting combinations
+* Media management UI (vs. direct Cloudinary usage)
 
 ---
 
 # Version 2 (Future Enhancements)
 
-The following features may be implemented after Version 1 is complete:
+Consider only after the Core Release and Enhancement Backlog are stable and production-quality.
 
 * Product reviews
 * Store credits
@@ -93,10 +82,10 @@ The following features may be implemented after Version 1 is complete:
 * Saved carts
 * Internationalization
 * Multi-currency support
+* Multi-provider payment support (only if a concrete second-provider requirement emerges — e.g. a client needing a payment rail Stripe doesn't serve)
+* Multi-jurisdiction tax handling
 * Advanced analytics
 * Search engine replacement (Meilisearch / Typesense)
-
-These features should only be considered after Version 1 has reached a stable, production-quality state.
 
 ---
 
@@ -120,19 +109,21 @@ The following are intentionally excluded from Commerce-Core:
 * CQRS
 * Kubernetes-focused infrastructure
 
-These technologies may be valuable in other contexts but are outside the objectives of Commerce-Core.
+These may be valuable in other contexts but are outside the objectives of Commerce-Core.
 
 ---
 
 # Scope Management Rules
 
-Before adding any new feature, ask the following questions:
+Before adding any new feature, ask:
 
 1. Does this solve a real business problem for our target users?
-2. Is this required for a production-ready MVP?
-3. Can this feature be implemented without significantly increasing architectural complexity?
-4. Will this feature improve the project as a reusable commerce foundation?
+2. Is this required for a production-ready release **at this project's actual size, and this developer's actual timeline** — not production-ready in the abstract?
+3. Can this be implemented without significantly increasing architectural complexity, or is that complexity driven by a concrete current requirement rather than a hypothetical future one?
+4. Will this improve the project as a reusable commerce foundation?
 
-If the answer to any of these questions is "No", the feature should be postponed or rejected.
+If the answer to any of these is "No," the feature is postponed or rejected.
 
-Maintaining a focused and polished product is more valuable than maximizing feature count.
+**Phase gating:** Do not begin Enhancement Backlog or Version 2 work until the current phase — or the full Core Release, if earlier — is complete, deployed, and functioning end-to-end. This mirrors the incremental-development rule in `CLAUDE.md`: small, reviewable, sequential changes, not large parallel builds.
+
+Maintaining a focused and finished product is more valuable than maximizing feature count.
