@@ -284,11 +284,16 @@ Commerce-Core Version 1 is considered successful when:
 
 # 11. Open Questions
 
-* What shipping model should be implemented for V1 (flat rate, free, carrier-calculated)?
-* Should reviews be included in V1 or deferred? *(Currently deferred to Version 2 per scope.md.)*
-* How should homepage content be managed — hardcoded for Core, CMS-lite in Enhancement Backlog?
-* Should search rely on PostgreSQL initially, or introduce a dedicated search engine later? *(Currently deferred — see scope.md Version 2.)*
-* Which free-tier transactional email provider will be used for order confirmation?
+* How should homepage content be managed — hardcoded for Core, CMS-lite in Enhancement Backlog? *(Deferred — see scope.md Enhancement Backlog.)*
+* Should a dedicated search engine be introduced later? *(Deferred to Version 2 — PostgreSQL Full-Text Search covers V1, see DEC-011.)*
+
+**Resolved (see decisions.md):**
+
+| Question | Decision |
+|---|---|
+| What shipping model for V1? | Configurable flat rate, inline in Checkout (DEC-012) |
+| Which email provider? | Resend (DEC-010) |
+| Search strategy for V1? | PostgreSQL Full-Text Search (DEC-011) |
 
 ---
 

@@ -1,0 +1,55 @@
+# Commerce-Core Roadmap
+
+## Phase A — Foundation
+- Authentication (registration, login, guest checkout, password reset)
+- Role-based authorization (Customer, Admin)
+- Database schema and migrations (PostgreSQL / Drizzle ORM)
+- Product catalog — attribute-based (DEC-003)
+- Categories
+- Product variants
+- Variant-level inventory tracking
+- Product images (Cloudinary — DEC-009)
+
+## Phase B — Storefront
+- Home page
+- Product listing
+- Product detail page
+- Category browsing
+- Basic product search (PostgreSQL Full-Text Search — DEC-011)
+- Basic filtering (category, price, availability)
+- SEO: metadata generation, sitemap.xml, robots.txt, canonical URLs, basic JSON-LD for products (DEC-004)
+
+## Phase C — Commerce
+- Shopping cart (guest + persistent for logged-in customers)
+- Checkout (includes configurable flat-rate shipping — DEC-012)
+- Stripe integration — isolated in `paymentService.ts` (DEC-002)
+- Order creation and confirmation
+- Order confirmation email via Resend (DEC-010)
+- Customer-facing order history
+
+## Phase D — Admin
+- Dashboard overview (basic)
+- Product CRUD
+- Category and collection management
+- Inventory management
+- Order management
+- Customer list
+
+## Enhancement Backlog (post-Core Release)
+- Coupons and discounts
+- Wishlist
+- Basic analytics (orders, revenue, products, customers)
+- Homepage content management
+- Advanced filtering/sorting
+- Media management UI
+- Redis-based caching and rate limiting (post-Core engineering enhancement — DEC-013)
+
+## Version 2 (Future)
+- Product reviews
+- Store credits, gift cards
+- Email marketing, loyalty program
+- Product recommendations, recently viewed
+- Internationalization, multi-currency
+- Multi-provider payment support (if concrete requirement emerges)
+- Multi-jurisdiction tax handling
+- Dedicated search engine (Meilisearch / Elasticsearch)

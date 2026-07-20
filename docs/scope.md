@@ -16,12 +16,12 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 
 * Authentication (registration, login, guest checkout, password reset)
 * Role-based authorization (Customer, Admin)
-* Database schema and migrations
+* Database schema and migrations (PostgreSQL / Drizzle ORM — DEC-007)
 * Product catalog — attribute-based, so it can support more than one product vertical without a schema rewrite
 * Categories
 * Product variants
 * Variant-level inventory tracking
-* Product images
+* Product images (Cloudinary — DEC-009)
 
 ## Phase B — Storefront
 
@@ -29,17 +29,17 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 * Product listing
 * Product detail page
 * Category browsing
-* Basic product search (keyword)
+* Basic product search (PostgreSQL Full-Text Search — DEC-011)
 * Basic filtering (category, price, availability)
 * SEO: metadata generation, sitemap.xml, robots.txt, canonical URLs, basic JSON-LD for products
 
 ## Phase C — Commerce
 
 * Shopping cart (guest + persistent for logged-in customers)
-* Checkout
-* Stripe integration — isolated in a dedicated service module (e.g. `paymentService.ts`). All Stripe SDK calls live there and nowhere else. This is separation of concerns, not a multi-provider abstraction — no provider interface, no pluggability layer, until a second provider is an actual requirement.
+* Checkout (with configurable flat-rate shipping — DEC-012)
+* Stripe integration — isolated in `paymentService.ts` (DEC-002). All Stripe SDK calls live there and nowhere else. This is separation of concerns, not a multi-provider abstraction — no provider interface, no pluggability layer, until a second provider is an actual requirement.
 * Order creation and confirmation
-* Order confirmation email (free-tier transactional email provider)
+* Order confirmation email via Resend (DEC-010)
 * Customer-facing order history
 
 ## Phase D — Admin

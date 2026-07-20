@@ -42,17 +42,20 @@ architecture is wrong, not just the wording.
 - Maintain product metadata, variants, and attributes (attribute-based per DEC-003)
 - Organize products into categories and collections
 - Expose products for customer browsing, search, and filtering
+- Manage product images via Cloudinary
+- Provide PostgreSQL Full-Text Search for keyword product search (V1)
 
-**Owns:** Products, variants, attributes, categories, collections
+**Owns:** Products, variants, attributes, categories, collections, product image references
 
 **Depends on:** Authentication & Access (to authorize admin write actions)
 
 **Note:** Search/browsing is treated as a *capability* of Catalog for V1,
 not a separate module — it owns no data of its own and has no
-responsibility Catalog doesn't already have. It should split into its own
-module only when a concrete trigger exists: introducing a dedicated search
-engine (Version 2), at which point it genuinely owns something (an index)
-that Catalog doesn't.
+responsibility Catalog doesn't already have. PostgreSQL Full-Text Search
+covers V1 search requirements. It should split into its own module only
+when a concrete trigger exists: introducing a dedicated search engine
+(Version 2), at which point it genuinely owns something (an index) that
+Catalog doesn't.
 
 ---
 
@@ -99,11 +102,15 @@ modules that do.
 
 **Responsibilities:**
 - Collect shipping and billing details
+- Apply the configurable flat-rate shipping cost (V1 — no separate Shipping module)
 - Validate inventory at the point of purchase
 - Coordinate payment and react to its outcome
 - Trigger order creation and confirmation notification
 
-**Owns:** Nothing.
+**Owns:** Nothing. Shipping logic lives here inline for V1 as a
+configurable flat rate — extracted into its own module only when shipping
+complexity (multiple methods, carrier integration, real-time rates)
+justifies it.
 
 **Depends on:** Cart (read), Inventory (validate + decrement), Payments
 (initiate + receive outcome), Orders (create), Notifications (trigger
@@ -204,13 +211,17 @@ order exists, never after.
 
 **Purpose:** Tell customers what happened to their order.
 
-**Responsibilities:** Send order confirmation email (V1). Shipping updates
-and marketing email are Version 2.
+**Responsibilities:** Send order confirmation email via Resend (V1).
+Shipping updates and marketing email are Version 2.
 
 **Owns:** Nothing persistent in V1.
 
 **Depends on:** Nothing — receives the data it needs as input from its
 caller. Called by Checkout after order confirmation.
+
+**External service:** Resend transactional email API, isolated in a
+dedicated service module (`emailService.ts`). Follows the same isolation
+pattern as Payments (DEC-002) — single provider, no abstraction layer.
 
 ---
 
@@ -219,8 +230,8 @@ caller. Called by Checkout after order confirmation.
 These aren't modules — none of them own business data or represent a
 domain responsibility. They cut across every module above. This section
 says *where each conceptually lives*; *how* each is implemented
-(middleware, specific libraries, log format) is a `backend.md` decision,
-deferred until that phase.
+(middleware, specific libraries, infrastructure) is a backend document
+decision, deferred until that phase.
 
 - **Authorization enforcement** happens at every module's boundary (each
   module checks the caller's permission before acting), but the *policy* —
@@ -236,13 +247,16 @@ deferred until that phase.
   Checkout, not a separate rules engine.
 - **Logging** is cross-cutting infrastructure, not owned by any domain
   module. Every module logs its own significant actions through a shared
-  mechanism decided in `backend.md`.
+  mechanism.
 - **Configuration** lives outside the domain layer entirely — an
   infrastructure concern, not a business one.
 - **Error handling** has two layers: each module defines its own domain
   errors (e.g. Inventory's out-of-stock error); translating those into
-  API-facing responses is a shared, cross-cutting concern decided in
-  `backend.md`.
+  API-facing responses is a shared, cross-cutting concern.
+- **Idempotency** (Stripe webhook delivery, payment confirmation) is a
+  cross-cutting concern handled within Checkout's order-creation path —
+  storing processed event IDs and rejecting duplicates before any state
+  mutation runs.
 
 ---
 
@@ -257,11 +271,12 @@ Cart           depends on: Catalog
 Payments       depends on: nothing (isolated by design — DEC-002)
 Orders         depends on: nothing (passive data owner)
 Customers      depends on: Authentication & Access
-Notifications  depends on: nothing (receives data from its caller)
+Notifications  depends on: nothing (receives data from its caller; wraps Resend)
 
 Checkout (orchestrator) depends on:
   Cart, Inventory, Payments, Orders, Notifications
   [+ Promotions, once built]
+  — Shipping is inline (flat rate, not a separate module)
 
 Admin (orchestrator) depends on:
   Authentication & Access, Catalog, Inventory, Orders, Customers
