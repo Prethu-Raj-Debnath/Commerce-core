@@ -1,0 +1,55 @@
+# Commerce-Core
+
+Commerce-Core is a production-oriented e-commerce foundation for small and
+medium-sized businesses. It is being built as a modular Next.js application
+with PostgreSQL as its single database.
+
+The current work is Phase A: Foundation. Product scope, architecture, and
+accepted decisions are documented in [`docs/`](docs/).
+
+## Local development
+
+### Prerequisites
+
+- Node.js 20 or later
+- pnpm 10 or later
+
+### Start the application
+
+1. Copy `.env.example` to `.env.local`.
+2. Run `pnpm install`.
+3. Run `pnpm dev`.
+4. Open [http://localhost:3000](http://localhost:3000).
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start the local development server |
+| `pnpm lint` | Run ESLint |
+| `pnpm build` | Create a production build |
+| `pnpm start` | Start a production build locally |
+
+## Project structure
+
+- `src/app/` — Next.js routes, layouts, and route handlers.
+- `src/components/` — reusable UI components; `ui/` contains shadcn/ui
+  primitives.
+- `src/lib/` — small shared, framework-neutral utilities.
+- `src/modules/` — business-module boundaries; implementations are added
+  issue by issue.
+- `src/test/` — test support and tests as they are introduced.
+- `docs/` — product scope, architecture, technology decisions, and roadmap.
+
+The module directories reserve the boundaries defined in
+[`docs/architecture/modules.md`](docs/architecture/modules.md); this avoids
+mixing domain logic while still keeping each implementation incremental.
+
+## Documentation
+
+- [`docs/prd.md`](docs/prd.md) — product requirements
+- [`docs/scope.md`](docs/scope.md) — phase boundaries and exclusions
+- [`docs/roadmap.md`](docs/roadmap.md) — delivery sequence
+- [`docs/tech-stack.md`](docs/tech-stack.md) — selected technologies
+- [`docs/architecture/overview.md`](docs/architecture/overview.md) — system overview
+- [`docs/decision.md`](docs/decision.md) — accepted engineering decisions

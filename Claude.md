@@ -13,32 +13,30 @@ Keep this section current as the project evolves.
 
 ## Technology Stack
 
-- Backend:
-- Frontend:
-- Database:
-- ORM:
-- Authentication:
-- Cache:
-- Queue:
-- Deployment:
-- Package Manager:
-
+- Backend: Next.js App Router Route Handlers (planned)
+- Frontend: Next.js, React, TypeScript, Tailwind CSS, shadcn/ui
+- Database: PostgreSQL (planned)
+- ORM: Drizzle ORM (planned)
+- Authentication: Not yet selected
+- Cache: None in Core Release (DEC-013)
+- Queue: None in Core Release
+- Deployment: Vercel (planned)
+- Package Manager: pnpm
 ## Project Structure
 
-- Source:
-- API:
-- Domain:
-- Infrastructure:
-- Tests:
-- Documentation:
-
+- Source: `src/`
+- API: `src/app/api/` (introduced with the first Route Handler)
+- Domain: `src/modules/` (implementation begins issue by issue)
+- Infrastructure: `src/lib/`; database and email directories are placeholders only
+- Tests: Not configured yet
+- Documentation: `docs/`
 ## Development
 
-- Test Command:
-- Lint Command:
-- Format Command:
-- Build Command:
-- Migration Tool:
+- Test Command: Not configured yet
+- Lint Command: `pnpm lint`
+- Format Command: Not configured; Prettier is optional
+- Build Command: `pnpm build`
+- Migration Tool: Drizzle Kit (planned)
 
 ## Conventions
 
