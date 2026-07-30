@@ -29,6 +29,16 @@ accepted decisions are documented in [`docs/`](docs/).
 | `pnpm lint` | Run ESLint |
 | `pnpm build` | Create a production build |
 | `pnpm start` | Start a production build locally |
+| `pnpm db:generate` | Generate migrations from the Drizzle schema |
+| `pnpm db:migrate` | Apply pending migrations to the configured database |
+| `pnpm db:studio` | Open Drizzle Studio for the configured database |
+| `pnpm db:seed` | Run the seed entry point |
+| `pnpm db:check-test` | Verify the separate test-database connection without changing data |
+
+For database work, put the Neon development connection string in
+`.env.local` as `NEON_DATABASE_URL`. Configure `TEST_DATABASE_URL` with a
+separate Neon branch before adding integration tests; it must never target the
+development or production database.
 
 ## Project structure
 
