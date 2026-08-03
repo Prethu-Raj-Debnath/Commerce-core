@@ -162,10 +162,25 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-007: PostgreSQL is the single database
 
 - **Date:** 2026-07-20
-- **Context:** The tech stack listed both PostgreSQL and MongoDB without clarifying the use case for two databases in a monolith. Dual databases add operational complexity (two connection pools, two ORMs, two migration systems) with no documented benefit for an SMB e-commerce platform.
-- **Chosen:** PostgreSQL only. All domain data — products, variants, attributes, inventory, carts, orders, customers, categories, collections — lives in PostgreSQL. Drizzle ORM is the standard ORM; Drizzle Kit manages migrations.
-- **Rejected alternatives:** (a) MongoDB alongside PostgreSQL — rejected because no concrete requirement for a document store was identified. (b) MongoDB as the primary database — rejected because e-commerce data (orders, inventory, customers) is fundamentally relational; the attribute-based catalog requirement is better served by PostgreSQL's JSONB + relational joins than by a pure document store.
-- **Implications:** Drizzle ORM becomes the single data-access abstraction. All schema work uses Drizzle Kit. No Mongoose or MongoDB drivers in the stack. The decision can be revisited if a non-relational data requirement emerges, but that would need to justify the operational cost of a second database.
+- **Context:** The tech stack listed both PostgreSQL and MongoDB without
+  clarifying the use case for two databases in a monolith. Dual databases
+  add operational complexity (two connection pools, two ORMs, two migration
+  systems) with no documented benefit for an SMB e-commerce platform.
+- **Chosen:** PostgreSQL only. All domain data — products, variants,
+  attributes, inventory, carts, orders, customers, categories, collections
+  — lives in PostgreSQL. Drizzle ORM is the standard ORM; Drizzle Kit
+  manages migrations.
+- **Rejected alternatives:** (a) MongoDB alongside PostgreSQL — rejected
+  because no concrete requirement for a document store was identified.
+  (b) MongoDB as the primary database — rejected because e-commerce data
+  (orders, inventory, customers) is fundamentally relational; the
+  attribute-based catalog requirement is better served by PostgreSQL's
+  JSONB + relational joins than by a pure document store.
+- **Implications:** Drizzle ORM becomes the single data-access abstraction.
+  All schema work uses Drizzle Kit. No Mongoose or MongoDB drivers in the
+  stack. The decision can be revisited if a non-relational data requirement
+  emerges, but that would need to justify the operational cost of a second
+  database.
 - **Status:** accepted
 
 ---
@@ -173,10 +188,25 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-008: Next.js Route Handlers serve as the backend API
 
 - **Date:** 2026-07-20
-- **Context:** The tech stack listed both Next.js and Express.js without clarifying their respective roles. In a modular monolith with a single deployable application, maintaining two server entry points creates unnecessary operational overhead.
-- **Chosen:** Next.js App Router is the single application framework. Route Handlers serve as the backend API layer. Business logic resides in modular services independent of Route Handlers; Route Handlers remain thin orchestration layers.
-- **Rejected alternatives:** (a) Express.js alongside Next.js — rejected because it adds a second server to manage, deploy, and monitor with no benefit over Next.js Route Handlers for this project's scale. (b) Next.js page routes (`/api`) — rejected because App Router Route Handlers provide better type safety and colocation with the app directory structure.
-- **Implications:** No Express application instance, middleware pipeline, or server entry point. Next.js middleware handles cross-cutting concerns (auth checks, rate limiting). Route Handlers call into shared service modules. If Route Handlers later become a bottleneck, extraction to a standalone Express/Fastify service is possible without rewriting business logic — but that's a Version 2 consideration.
+- **Context:** The tech stack listed both Next.js and Express.js without
+  clarifying their respective roles. In a modular monolith with a single
+  deployable application, maintaining two server entry points creates
+  unnecessary operational overhead.
+- **Chosen:** Next.js App Router is the single application framework.
+  Route Handlers serve as the backend API layer. Business logic resides in
+  modular services independent of Route Handlers; Route Handlers remain
+  thin orchestration layers.
+- **Rejected alternatives:** (a) Express.js alongside Next.js — rejected
+  because it adds a second server to manage, deploy, and monitor with no
+  benefit over Next.js Route Handlers for this project's scale. (b) Next.js
+  page routes (`/api`) — rejected because App Router Route Handlers provide
+  better type safety and colocation with the app directory structure.
+- **Implications:** No Express application instance, middleware pipeline,
+  or server entry point. Next.js middleware handles cross-cutting concerns
+  (auth checks, rate limiting). Route Handlers call into shared service
+  modules. If Route Handlers later become a bottleneck, extraction to a
+  standalone Express/Fastify service is possible without rewriting business
+  logic — but that's a Version 2 consideration.
 - **Status:** accepted
 
 ---
@@ -184,10 +214,25 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-009: Cloudinary is the media storage provider
 
 - **Date:** 2026-07-20
-- **Context:** The architecture diagram listed "Media Storage (TBD)" but product images are a Phase A requirement. The catalog module cannot ship without a media storage decision.
-- **Chosen:** Cloudinary for V1. Product images are uploaded to and served from Cloudinary. Catalog stores Cloudinary URLs/references, not image files.
-- **Rejected alternatives:** (a) Local filesystem — rejected because it requires migration before deployment and doesn't support transformations. (b) S3-compatible storage — rejected because it requires more setup (bucket config, IAM, CDN) with no benefit over Cloudinary for V1's image requirements. (c) Vercel Blob — acceptable but less mature than Cloudinary's e-commerce-specific features (transformations, responsive images).
-- **Implications:** No image-processing logic in the application — Cloudinary handles resizing, formats, and CDN delivery. Cloudinary's free tier (25GB storage, 25GB monthly transformations) covers V1 needs. A Cloudinary SDK wrapper belongs inside Catalog's service layer, isolated in a dedicated utility. Switching providers later means rewriting only that wrapper.
+- **Context:** The architecture diagram listed "Media Storage (TBD)" but
+  product images are a Phase A requirement. The catalog module cannot ship
+  without a media storage decision.
+- **Chosen:** Cloudinary for V1. Product images are uploaded to and served
+  from Cloudinary. Catalog stores Cloudinary URLs/references, not image
+  files.
+- **Rejected alternatives:** (a) Local filesystem — rejected because it
+  requires migration before deployment and doesn't support transformations.
+  (b) S3-compatible storage — rejected because it requires more setup
+  (bucket config, IAM, CDN) with no benefit over Cloudinary for V1's image
+  requirements. (c) Vercel Blob — acceptable but less mature than
+  Cloudinary's e-commerce-specific features (transformations, responsive
+  images).
+- **Implications:** No image-processing logic in the application —
+  Cloudinary handles resizing, formats, and CDN delivery. Cloudinary's free
+  tier (25GB storage, 25GB monthly transformations) covers V1 needs. A
+  Cloudinary SDK wrapper belongs inside Catalog's service layer, isolated
+  in a dedicated utility. Switching providers later means rewriting only
+  that wrapper.
 - **Status:** accepted
 
 ---
@@ -195,10 +240,23 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-010: Resend is the transactional email provider
 
 - **Date:** 2026-07-20
-- **Context:** The architecture diagram listed "Email Provider (TBD)" but order confirmation email is a Phase C (Core Release) requirement. The Notifications module cannot ship without a provider.
-- **Chosen:** Resend for V1 transactional email. Order confirmation emails are sent via Resend's API, isolated in a dedicated service module (`emailService.ts`) inside Notifications.
-- **Rejected alternatives:** (a) SendGrid — established but has a more complex setup (sender authentication, template management). (b) Amazon SES — cheapest at scale but highest setup complexity (domain verification, DKIM, sandbox limits). (c) Mailgun — comparable to Resend but with less developer-friendly SDK.
-- **Implications:** A Resend API key is required in environment configuration. Resend's free tier (100 emails/day) covers V1 order confirmation volume for a small store. The `emailService.ts` module follows the same isolation pattern as `paymentService.ts` (DEC-002) — single provider, no abstraction layer. Switching providers later means rewriting `emailService.ts` only.
+- **Context:** The architecture diagram listed "Email Provider (TBD)" but
+  order confirmation email is a Phase C (Core Release) requirement. The
+  Notifications module cannot ship without a provider.
+- **Chosen:** Resend for V1 transactional email. Order confirmation emails
+  are sent via Resend's API, isolated in a dedicated service module
+  (`emailService.ts`) inside Notifications.
+- **Rejected alternatives:** (a) SendGrid — established but has a more
+  complex setup (sender authentication, template management). (b) Amazon
+  SES — cheapest at scale but highest setup complexity (domain
+  verification, DKIM, sandbox limits). (c) Mailgun — comparable to Resend
+  but with less developer-friendly SDK.
+- **Implications:** A Resend API key is required in environment
+  configuration. Resend's free tier (100 emails/day) covers V1 order
+  confirmation volume for a small store. The `emailService.ts` module
+  follows the same isolation pattern as `paymentService.ts` (DEC-002) —
+  single provider, no abstraction layer. Switching providers later means
+  rewriting `emailService.ts` only.
 - **Status:** accepted
 
 ---
@@ -206,10 +264,26 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-011: PostgreSQL Full-Text Search for V1 product search
 
 - **Date:** 2026-07-20
-- **Context:** Product search is a Phase B requirement. The search strategy needed a decision: PostgreSQL built-in search or a dedicated search engine.
-- **Chosen:** PostgreSQL Full-Text Search (`tsvector`/`tsquery`) for V1. Keyword search over product names, descriptions, and attributes uses PostgreSQL's built-in text search capabilities. Category, price, availability, and collection filtering use standard PostgreSQL queries.
-- **Rejected alternatives:** (a) Elasticsearch — rejected as premature infrastructure for V1's expected catalog scale (SMB product catalogs). (b) Meilisearch — simpler than Elasticsearch but still adds an operational dependency not yet justified by a measurable bottleneck. (c) Algolia — excellent but adds a paid third-party dependency with no free tier suitable for production.
-- **Implications:** Search quality is bounded by PostgreSQL's Full-Text Search capabilities — no typo-tolerance, no faceted aggregation, no relevance tuning beyond built-in ranking. These limitations are acceptable for V1's scope. A dedicated search engine (Meilisearch/Elasticsearch) is a Version 2 consideration, triggered when PostgreSQL search becomes a measurable bottleneck or search quality requirements exceed what PostgreSQL can provide.
+- **Context:** Product search is a Phase B requirement. The search strategy
+  needed a decision: PostgreSQL built-in search or a dedicated search
+  engine.
+- **Chosen:** PostgreSQL Full-Text Search (`tsvector`/`tsquery`) for V1.
+  Keyword search over product names, descriptions, and attributes uses
+  PostgreSQL's built-in text search capabilities. Category, price,
+  availability, and collection filtering use standard PostgreSQL queries.
+- **Rejected alternatives:** (a) Elasticsearch — rejected as premature
+  infrastructure for V1's expected catalog scale (SMB product catalogs).
+  (b) Meilisearch — simpler than Elasticsearch but still adds an
+  operational dependency not yet justified by a measurable bottleneck.
+  (c) Algolia — excellent but adds a paid third-party dependency with no
+  free tier suitable for production.
+- **Implications:** Search quality is bounded by PostgreSQL's Full-Text
+  Search capabilities — no typo-tolerance, no faceted aggregation, no
+  relevance tuning beyond built-in ranking. These limitations are
+  acceptable for V1's scope. A dedicated search engine
+  (Meilisearch/Elasticsearch) is a Version 2 consideration, triggered when
+  PostgreSQL search becomes a measurable bottleneck or search quality
+  requirements exceed what PostgreSQL can provide.
 - **Status:** accepted
 
 ---
@@ -217,10 +291,25 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-012: Configurable flat-rate shipping, inline in Checkout
 
 - **Date:** 2026-07-20
-- **Context:** The PRD specifies "single shipping method for V1" and checkout collects shipping addresses, but no shipping module or approach was documented. The architecture was incomplete without a decision.
-- **Chosen:** V1 supports one configurable flat-rate shipping method. The logic lives inline inside Checkout — no separate Shipping module, no carrier integration.
-- **Rejected alternatives:** (a) Separate Shipping module — rejected because a module with one configurable value and one purpose adds architecture overhead with no current benefit. (b) Free shipping only — too restrictive; a configurable flat rate lets each store set its own cost without development effort. (c) Carrier-calculated rates — rejected as premature; no carrier integration is a concrete requirement for V1.
-- **Implications:** The shipping configuration (flat rate amount, free-shipping threshold if any) lives in application configuration, not the database. Checkout's order-creation path reads this config and applies it to the total before payment. Extracting to a Shipping module later — for multiple methods, real-time carrier rates, or zone-based pricing — means refactoring Checkout's shipping logic into its own module, not adding new infrastructure.
+- **Context:** The PRD specifies "single shipping method for V1" and
+  checkout collects shipping addresses, but no shipping module or approach
+  was documented. The architecture was incomplete without a decision.
+- **Chosen:** V1 supports one configurable flat-rate shipping method. The
+  logic lives inline inside Checkout — no separate Shipping module, no
+  carrier integration.
+- **Rejected alternatives:** (a) Separate Shipping module — rejected
+  because a module with one configurable value and one purpose adds
+  architecture overhead with no current benefit. (b) Free shipping only —
+  too restrictive; a configurable flat rate lets each store set its own
+  cost without development effort. (c) Carrier-calculated rates — rejected
+  as premature; no carrier integration is a concrete requirement for V1.
+- **Implications:** The shipping configuration (flat rate amount,
+  free-shipping threshold if any) lives in application configuration, not
+  the database. Checkout's order-creation path reads this config and
+  applies it to the total before payment. Extracting to a Shipping module
+  later — for multiple methods, real-time carrier rates, or zone-based
+  pricing — means refactoring Checkout's shipping logic into its own
+  module, not adding new infrastructure.
 - **Status:** accepted
 
 ---
@@ -228,8 +317,246 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 ## DEC-013: Redis is excluded from the Core Release
 
 - **Date:** 2026-07-20
-- **Context:** Redis was listed in the tech stack without a documented use case. Caching, rate limiting, and sessions were listed as potential uses but none were justified by a current requirement or a measurable bottleneck.
-- **Chosen:** Redis is intentionally excluded from the Core Release (Phases A–D). No architecture depends on Redis. After the Core Release is complete, Redis will be introduced as an engineering enhancement for product/category caching, rate limiting, session storage (if justified), and future background jobs. Each Redis addition must be justified by a measured bottleneck at that time.
-- **Rejected alternatives:** (a) Including Redis in Core Release with speculative uses (caching everything, session store) — rejected per YAGNI; adding an operational dependency without a concrete, measured bottleneck is premature optimization.
-- **Implications:** No Redis connection, no cache invalidation logic, no background job infrastructure in V1. Rate limiting uses in-memory or simple database-backed approaches. Session/token data stays in the database. This keeps deployment simple (PostgreSQL only + external services) and avoids operational complexity until a measurable need exists.
+- **Context:** Redis was listed in the tech stack without a documented use
+  case. Caching, rate limiting, and sessions were listed as potential uses
+  but none were justified by a current requirement or a measurable
+  bottleneck.
+- **Chosen:** Redis is intentionally excluded from the Core Release
+  (Phases A–D). No architecture depends on Redis. After the Core Release
+  is complete, Redis will be introduced as an engineering enhancement for
+  product/category caching, rate limiting, session storage (if justified),
+  and future background jobs. Each Redis addition must be justified by a
+  measured bottleneck at that time.
+- **Rejected alternatives:** (a) Including Redis in Core Release with
+  speculative uses (caching everything, session store) — rejected per
+  YAGNI; adding an operational dependency without a concrete, measured
+  bottleneck is premature optimization.
+- **Implications:** No Redis connection, no cache invalidation logic, no
+  background job infrastructure in V1. Rate limiting uses in-memory or
+  simple database-backed approaches. Session/token data stays in the
+  database. This keeps deployment simple (PostgreSQL only + external
+  services) and avoids operational complexity until a measurable need
+  exists.
+- **Status:** accepted
+
+---
+
+## DEC-014: Inventory is a separate table, not a column on variants
+
+- **Date:** 2026-07-21
+- **Context:** `modules.md` defines Inventory as its own module, distinct
+  from Catalog, but a naive schema would put stock quantity directly on
+  `variants` — Catalog's table — which quietly erases that boundary at the
+  data layer (the exact risk DEC-006 names as the cost of a monolith
+  without enforced boundaries).
+- **Chosen:** `inventory` as its own table, one-to-one with `variants` via
+  a unique FK, holding `quantity` and `low_stock_threshold`.
+- **Rejected alternatives:** `quantity` as a column on `variants` —
+  rejected because it makes the module boundary aspirational rather than
+  real; whoever needs stock data would naturally reach into Catalog's
+  table since that's where the column lives.
+- **Implications:** Every variant fetch that needs stock requires a join
+  instead of a plain select — a small, worthwhile cost. Whoever writes
+  stock-adjustment or low-stock-alert logic touches `inventory`, never
+  `variants`, which is what makes DEC-006's boundary enforceable rather
+  than just documented.
+- **Status:** accepted
+
+---
+
+## DEC-015: Product status as three orthogonal fields, not one enum
+
+- **Date:** 2026-07-21
+- **Context:** Draft/published/disabled/archived had accumulated across
+  earlier documents with no stated relationship between them — a genuine
+  ambiguity flagged before `erd.md` was written.
+- **Chosen:** Three independent fields on `products`: `status`
+  (draft/published), `is_disabled` (boolean), `deleted_at` (nullable
+  timestamp, doubles as the soft-delete/archive mechanism). "Purchasable"
+  is always `status = 'published' AND is_disabled = false AND deleted_at
+  IS NULL` — one readable check, used everywhere (storefront, admin,
+  sitemap).
+- **Rejected alternatives:** A single flat enum covering every combination
+  — rejected because it eventually needs states like
+  `published_but_disabled`, and that combinatorial growth is exactly what
+  a hard-to-reverse schema mistake looks like months in.
+- **Implications:** Any code checking purchasability must use the full
+  three-way check, not just `status` — a discipline that needs to be
+  documented somewhere devs will actually see it (e.g. a shared query
+  helper), or it'll get partially reimplemented incorrectly.
+- **Status:** accepted
+
+---
+
+## DEC-016: Every product has at least one variant, always
+
+- **Date:** 2026-07-21
+- **Context:** Price, SKU, and stock live only on `variants` (never on
+  `products`), which means a "simple" product with no real options still
+  needs a variant to hold its price and SKU.
+- **Chosen:** Every product gets ≥1 variant. If an admin defines no
+  options, the product-creation flow silently auto-creates one default
+  variant using the submitted price/SKU.
+- **Rejected alternatives:** Letting simple products skip variants
+  entirely (price/SKU on the product) — rejected because it means every
+  downstream consumer (cart, checkout, inventory decrement) needs an
+  if/else for "does this product use variants," permanently. Retrofitting
+  this after that branching exists elsewhere is a rewrite, not a tweak.
+- **Implications:** The real cost of this decision lives entirely in one
+  place: Catalog's product-creation logic must auto-create the default
+  variant. Every other module — cart, checkout, inventory — only ever
+  handles variants, never products directly, and needs no special-casing.
+  This is the one place the simplification has an implementation cost, so
+  it's called out explicitly rather than left implicit in the schema.
+- **Status:** accepted
+
+---
+
+## DEC-017: Images belong to products; variants reference one representative image
+
+- **Date:** 2026-07-21
+- **Context:** Needed to decide whether product images are owned by the
+  product or scoped per-variant (e.g. a different photo set per color).
+- **Chosen:** `product_images` belongs to `products` (stored via
+  Cloudinary — DEC-009). `variants.image_id` is a nullable FK pointing to
+  one representative image from that set.
+- **Rejected alternatives:** Images scoped directly to variants —
+  rejected under YAGNI; no concrete vertical currently needs per-variant
+  photo sets, and this would duplicate image rows across variants that
+  share a photo (e.g. Blue/S and Blue/M).
+- **Implications:** No duplication, and swapping the gallery when a
+  customer picks a color is a single FK lookup. Explicitly accepted
+  limitation: can't yet show multiple angles that vary by option value
+  (e.g. different angles per color, same angles across all sizes) — if
+  that's ever needed, it's an additive schema change (tagging images by
+  option value), not a breaking one. `variants.image_id`, if set, is not
+  currently constrained to belong to the same `product_id` — a known gap,
+  not enforced by a plain FK; left to application-level validation rather
+  than a composite FK, to keep the schema simple until this bites in
+  practice.
+- **Status:** accepted
+
+---
+
+## DEC-018: Deletion policy across the catalog schema
+
+- **Date:** 2026-07-21
+- **Context:** The original ERD plan called for explicit deletion rules,
+  but the first full schema draft specified none — meaning actual
+  behavior would default to whatever Drizzle/Postgres does silently
+  (`NO ACTION`), rather than a decision anyone made.
+- **Chosen:** `RESTRICT` by default anywhere a cascade could silently
+  violate a business invariant or destroy history; `CASCADE` only for rows
+  that are genuinely meaningless without their parent.
+  - `CASCADE`: `product_images.product_id`, `product_options.product_id`,
+    `product_option_values.option_id`, `variant_option_values.variant_id`,
+    `inventory.variant_id`, `product_categories.product_id`
+  - `RESTRICT`: `variants.product_id` (protects future Orders' historical
+    references to `variant_id` — see Implications), `product_categories.
+    category_id` (protects the "≥1 category" business rule from being
+    silently violated by a category delete), `variant_option_values.
+    option_value_id` (prevents deleting a value still in use by a
+    variant's combination)
+  - `SET NULL`: `categories.parent_id` (deleting a parent promotes
+    children to top-level rather than deleting or blocking), `variants.
+    image_id` (deleting an image just clears the variant's representative
+    image)
+- **Rejected alternatives:** Leaving deletion behavior unspecified and
+  accepting Postgres/Drizzle defaults — rejected because that means the
+  actual behavior was never actually decided, just defaulted into,
+  directly contradicting this project's own decision-logging discipline.
+- **Implications:** `products → variants` uses `RESTRICT` specifically
+  because Phase C will add Orders referencing `variant_id` — a `CASCADE`
+  here would let a hard product delete silently orphan historical order
+  line items. Products already soft-delete via `deleted_at` in normal
+  operation; a hard delete of a product with order history should be a
+  blocked, deliberate action, not a silent cascade. `product_categories.
+  category_id` using `RESTRICT` means Catalog must explicitly reassign or
+  block category deletion rather than letting a product silently drop
+  below the required minimum of one category — the app-level "≥1
+  category" rule and the schema's deletion policy have to agree with each
+  other, or this invariant breaks quietly.
+- **Status:** accepted
+
+---
+
+## DEC-019: Catalog completeness invariants enforced at publish time, not creation time
+
+- **Date:** 2026-07-22
+- **Context:** Two invariants — "every product has ≥1 category" and
+  "every product has ≥1 variant" — can't be expressed by the schema alone
+  (a join table and a FK can't enforce a minimum). Left unaddressed, this
+  implicitly requires product creation to be one atomic multi-table
+  transaction (product + variant + category link, all-or-nothing) or risk
+  orphan products from a failed partial write.
+- **Chosen:** Both invariants are validated as a precondition for the
+  `draft → published` status transition, not at product creation. A draft
+  product may legitimately exist with zero categories or zero variants
+  while an admin is mid-edit.
+- **Rejected alternatives:** Enforcing both invariants atomically at
+  creation (single wrapping transaction across products, variants, and
+  product_categories) — rejected because it fights a realistic multi-step
+  admin creation flow (shell → add variants → assign categories → publish)
+  and forces a UX constraint that doesn't need to exist, given `status`
+  already distinguishes purchasable from not-yet-purchasable.
+- **Implications:** Catalog's "publish" operation must explicitly validate
+  both invariants before flipping `status` to `published`, and return a
+  clear, specific error if either is unmet — this validation logic is now
+  load-bearing and needs test coverage, not just the happy path. Product
+  creation itself no longer needs to be transactional across all three
+  tables, simplifying the admin creation flow. The purchasable check
+  (DEC-015) already excludes drafts regardless of category/variant count,
+  so an incomplete draft is never customer-visible in the meantime.
+- **Status:** accepted
+
+---
+
+## DEC-020: Single currency, integer minor units, currency at application config level
+
+- **Date:** 2026-07-22
+- **Context:** `variants.price` is stored as an integer with no currency
+  column. This was an implicit assumption carried from earlier scope
+  discussions (multi-currency is Version 2 per `scope.md`) but never
+  formally logged — worth making explicit given how much rigor the schema
+  already applies to money handling elsewhere.
+- **Chosen:** V1 is single-currency. `price` is an integer in minor units
+  with no currency column; the store's currency is configured at the
+  application level (config, not database), applied uniformly to every
+  price in the system.
+- **Rejected alternatives:** A `currency` column on `variants` (or a
+  currency table) — rejected under YAGNI; no concrete multi-currency
+  requirement exists yet, and `scope.md` already places multi-currency in
+  Version 2.
+ - **Implications:** Adding multi-currency later is a real schema
+   migration, not a config change — a `currency` column would need to be
+   added and backfilled, and every price-comparison/display code path
+   audited for a currency assumption it didn't know it was making. That
+   cost is accepted now, consistent with DEC-002 and DEC-006's general
+   pattern of paying a refactor cost later rather than an abstraction cost
+   now, for a requirement that isn't concrete yet.
+ - **Status:** accepted
+
+---
+
+## DEC-019a: Post-publish invariants enforced in the service layer
+
+- **Date:** 2026-07-22
+- **Context:** DEC-019 moved the "≥1 variant" and "≥1 category" invariant
+  checks to the draft→published transition. That covers creation-time
+  completeness, but a published product can still lose its last variant or
+  category later via delete/unlink operations — and any product still
+  purchasable must never be left violating either invariant.
+- **Chosen:** Post-publish invariant maintenance is enforced in the service
+  layer at delete/unlink time — e.g. `deleteVariant()` and
+  `unlinkCategory()` must reject the operation if it would leave a
+  published product with zero of either. Not enforced by the schema.
+- **Rejected alternatives:** Schema-level enforcement — rejected because a
+  join table and a unique FK can't express a minimum-count rule, the same
+  reason DEC-019 gave at creation time.
+- **Implications:** Catalog's variant-delete and category-unlink paths need
+  a guard that checks the product's `status` and remaining counts before
+  the delete, returning a clear error when the operation would violate an
+  invariant. This is implementation work deferred to when those delete
+  endpoints are actually built — no stubs now — but the contract is logged
+  here so it isn't forgotten.
 - **Status:** accepted
