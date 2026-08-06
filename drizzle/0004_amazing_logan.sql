@@ -1,1 +1,0 @@
-ALTER TABLE "variants" ADD CONSTRAINT "variants_price_nonnegative" CHECK ("variants"."price" >= 0);

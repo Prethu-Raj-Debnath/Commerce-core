@@ -5,36 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1785405600000,
-      "tag": "0000_initial_baseline",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1785687346682,
-      "tag": "0001_perpetual_tenebrous",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1785688663812,
-      "tag": "0002_stale_hannibal_king",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "7",
-      "when": 1785689787234,
-      "tag": "0003_illegal_black_cat",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "7",
-      "when": 1785690749745,
-      "tag": "0004_amazing_logan",
+      "when": 1785929228718,
+      "tag": "0000_elite_lila_cheney",
       "breakpoints": true
     }
   ]

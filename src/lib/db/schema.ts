@@ -6,7 +6,7 @@
  * header. Decisions referenced here live in `docs/decision.md`.
  *
  * Conventions (from the ERD):
- * - UUID primary keys
+ * - UUID primary keys (exception: `better-auth` tables, see DEC-022)
  * - Money in integer minor units (`1999` = $19.99), never floating point
  * - `snake_case`, plural table names
  * - Every FK's deletion behavior is explicit (DEC-018) — none left to defaults
@@ -45,16 +45,96 @@ export const productStatusEnum = pgEnum("product_status", [
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
+  // NOTE on naming below: better-auth's drizzle adapter matches model fields
+  // (name, email, emailVerified, image, createdAt, updatedAt) by the JS
+  // property key you use here — NOT by the db column string. session/account
+  // already follow this (expiresAt, userId, etc.); users previously didn't,
+  // which would have made emailVerified/createdAt invisible to better-auth.
+  // Required by better-auth's core `user` model (see auth-schema.ts CLI
+  // output) — do not remove even though they weren't in the original ERD.
+  name: text("name").notNull(),
   email: text("email").notNull().unique(),
-  password_hash: text("password_hash").notNull(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
   role: userRoleEnum("role").notNull().default("customer"),
-  created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .notNull()
     .defaultNow(),
-  updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
     .notNull()
     .defaultNow(),
 });
+
+/**
+ * Better Auth Tables
+ *
+ * Note: These tables use `text` for primary keys as required by `better-auth`,
+ * which is a documented exception (DEC-022) to the project's UUID-everywhere convention.
+ */
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    token: text("token").notNull().unique(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow() // required for INSERT — $onUpdate only fires on UPDATE, not INSERT
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("session_userId_idx").on(table.userId)],
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    password: text("password"),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true, mode: "date" }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true, mode: "date" }),
+    scope: text("scope"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow() // required for INSERT — $onUpdate only fires on UPDATE, not INSERT
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("account_userId_idx").on(table.userId),
+    unique("account_provider_account_unique").on(table.providerId, table.accountId),
+  ],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)],
+);
 
 /**
  * Categories
@@ -382,7 +462,24 @@ export const inventory = pgTable(
  * options, and categories in one call instead of hand-writing every join.
  */
 
-export const usersRelations = relations(users, () => ({}));
+export const usersRelations = relations(users, ({ many }) => ({
+  sessions: many(session),
+  accounts: many(account),
+}));
+
+export const sessionRelations = relations(session, ({ one }) => ({
+  user: one(users, {
+    fields: [session.userId],
+    references: [users.id],
+  }),
+}));
+
+export const accountRelations = relations(account, ({ one }) => ({
+  user: one(users, {
+    fields: [account.userId],
+    references: [users.id],
+  }),
+}));
 
 export const categoriesRelations = relations(categories, ({ one, many }) => ({
   parent: one(categories, {

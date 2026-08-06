@@ -511,33 +511,6 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 
 ---
 
-## DEC-020: Single currency, integer minor units, currency at application config level
-
-- **Date:** 2026-07-22
-- **Context:** `variants.price` is stored as an integer with no currency
-  column. This was an implicit assumption carried from earlier scope
-  discussions (multi-currency is Version 2 per `scope.md`) but never
-  formally logged — worth making explicit given how much rigor the schema
-  already applies to money handling elsewhere.
-- **Chosen:** V1 is single-currency. `price` is an integer in minor units
-  with no currency column; the store's currency is configured at the
-  application level (config, not database), applied uniformly to every
-  price in the system.
-- **Rejected alternatives:** A `currency` column on `variants` (or a
-  currency table) — rejected under YAGNI; no concrete multi-currency
-  requirement exists yet, and `scope.md` already places multi-currency in
-  Version 2.
- - **Implications:** Adding multi-currency later is a real schema
-   migration, not a config change — a `currency` column would need to be
-   added and backfilled, and every price-comparison/display code path
-   audited for a currency assumption it didn't know it was making. That
-   cost is accepted now, consistent with DEC-002 and DEC-006's general
-   pattern of paying a refactor cost later rather than an abstraction cost
-   now, for a requirement that isn't concrete yet.
- - **Status:** accepted
-
----
-
 ## DEC-019a: Post-publish invariants enforced in the service layer
 
 - **Date:** 2026-07-22
@@ -560,3 +533,174 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   endpoints are actually built — no stubs now — but the contract is logged
   here so it isn't forgotten.
 - **Status:** accepted
+
+---
+
+## DEC-020: Single currency, integer minor units, currency at application config level
+
+- **Date:** 2026-07-22
+- **Context:** `variants.price` is stored as an integer with no currency
+  column. This was an implicit assumption carried from earlier scope
+  discussions (multi-currency is Version 2 per `scope.md`) but never
+  formally logged — worth making explicit given how much rigor the schema
+  already applies to money handling elsewhere.
+- **Chosen:** V1 is single-currency. `price` is an integer in minor units
+  with no currency column; the store's currency is configured at the
+  application level (config, not database), applied uniformly to every
+  price in the system.
+- **Rejected alternatives:** A `currency` column on `variants` (or a
+  currency table) — rejected under YAGNI; no concrete multi-currency
+  requirement exists yet, and `scope.md` already places multi-currency in
+  Version 2.
+- **Implications:** Adding multi-currency later is a real schema
+  migration, not a config change — a `currency` column would need to be
+  added and backfilled, and every price-comparison/display code path
+  audited for a currency assumption it didn't know it was making. That
+  cost is accepted now, consistent with DEC-002 and DEC-006's general
+  pattern of paying a refactor cost later rather than an abstraction cost
+  now, for a requirement that isn't concrete yet.
+- **Status:** accepted
+
+---
+
+## DEC-021: `better-auth` for authentication
+
+- **Date:** 2026-08-03
+- **Context:** Issue #3 requires implementing authentication (Google OAuth, email/password) and RBAC. The project's `CLAUDE.md` designates auth library selection as an architectural gate.
+- **Chosen:** `better-auth`. It supports the required providers (Google, email/password), has a Drizzle adapter for the existing PostgreSQL database, and integrates with the Next.js App Router. Its less opinionated design aligns with the project's YAGNI and "simplicity first" principles, offering control without the high level of abstraction of alternatives.
+- **Rejected alternatives:**
+  - **`next-auth`**: A very popular and robust choice, but it is more opinionated and brings a larger abstraction layer. `better-auth` provides the necessary features with a simpler API surface for this project's needs.
+  - **Custom solution**: Building a solution from scratch using libraries like `bcrypt` and manual session management was considered. While offering maximum control, it was rejected due to the increased security risk and implementation complexity, especially with OAuth integration. `better-auth` provides a secure, battle-tested foundation.
+- **Implications:**
+  - The project will take a dependency on `better-auth` and its Drizzle adapter.
+  - The database schema will be extended to include tables required by `better-auth` (for sessions, accounts, etc.), which can be mapped to the existing `users` table.
+  - Authentication logic will be centralized around `better-auth`'s configuration and API, following its patterns for route handlers, server/client usage, and middleware/proxy.
+  - Password reset emails will be handled by integrating Resend (DEC-010) with `better-auth`'s `sendResetPassword` hook.
+- **Status:** accepted
+
+---
+
+## DEC-022: `better-auth` tables exempt from UUID-PK convention
+
+- **Date:** 2026-08-04
+- **Context:** The project convention is to use UUIDs for all primary keys. However, `better-auth` generates its own `text`-based IDs for its tables (`session`, `account`, `verification`).
+- **Chosen:** Accept the `text` primary keys for `better-auth` managed tables as a documented exception to the UUID-everywhere rule.
+- **Rejected alternatives:** Configuring `better-auth`'s `advanced.database.generateId` to produce UUIDs. While possible, this would add complexity and fight the library's defaults for the sake of internal consistency, increasing the risk of subtle bugs in the authentication layer. Logging the exception is simpler and safer.
+- **Implications:** The three `better-auth` tables will use `text` primary keys. This is a known, accepted inconsistency. Developers should not "fix" these tables to use UUIDs, as it would break the `better-auth` adapter.
+- **Status:** accepted
+- **Addendum (2026-08-05):** DEC-025 later configures `generateId` (a
+  per-model callback, not a global setting) such that `session`/`account`/
+  `verification` receive UUID-formatted ID strings instead of
+  `better-auth`'s default format — the value-format outcome the alternative
+  rejected above would have produced, even though the mechanism differs.
+  That change was forced by an unrelated problem (`users.id`, not covered
+  by this decision, needed valid UUID strings or signup fails outright),
+  not by revisiting the reasoning here. This decision's actual subject —
+  `session`/`account`/`verification` keep `text`-typed primary keys — is
+  unchanged. See DEC-025 for the full reasoning.
+
+## DEC-023: Authentication behavior — verification, linking, reset, sessions
+
+- Date: 2026-08-05
+- Context: DEC-021 chose `better-auth`; four behavioral decisions were left
+  open (email verification timing, OAuth/credential account linking,
+  password reset delivery, session mechanism).
+- Chosen:
+  - Email verification: `requireEmailVerification: true`. User row is
+    created at signup regardless; login is blocked until the link is
+    clicked. `sendOnSignUp: true`, `autoSignInAfterVerification: true`.
+  - Account linking: default (implicit) linking. A Google login matching an
+    existing credential-account email auto-links to that user, since Google
+    provider-verifies the email. `accountLinking.trustedProviders: ["google"]`
+    set explicitly rather than relying on unstated default behavior.
+  - Password reset: link-based (`sendResetPassword`), not OTP. No
+    `emailOTP` plugin. `revokeSessionsOnPasswordReset: true` — a
+    successful reset kills all other active sessions for that user.
+  - Sessions: `better-auth` default DB-backed session (opaque token,
+    httpOnly cookie, session row in `session` table). No JWT
+    access/refresh pair — unnecessary for a modular monolith (DEC-006)
+    with no external services needing stateless verification.
+- Rejected alternatives:
+  - Custom pending-signup state (no user row until verified) — real extra
+    complexity for no concrete benefit; an unverified, can't-log-in row is
+    harmless.
+  - `disableImplicitLinking: true` — more secure against cross-provider
+    confusion but adds support burden for a storefront where frictionless
+    checkout matters more; Google's own email verification makes implicit
+    linking safe here.
+  - OTP-based reset (`emailOTP` plugin) — better on mobile, but a second
+    plugin, more client code, and (for a proper 3-step flow) an extra
+    `checkVerificationOtp()` call to implement. Not worth it for V1.
+  - JWT/stateless sessions — loses instant revocation and immediate
+    role-change propagation for no benefit in a monolith.
+- Status: accepted
+
+## DEC-024: `users` table extended with `better-auth` core fields
+
+- **Date:** 2026-08-05
+- **Context:** `better-auth`'s core `user` model requires `name`,
+  `emailVerified`, and `image`. The original `users` table (id, email,
+  role, timestamps) didn't have them — signup and email verification would
+  fail at the database layer on first use.
+- **Chosen:**
+  - Added `name` (text, not null), `emailVerified` (boolean, default false,
+    not null), `image` (text, nullable) to `users`.
+  - `users` uses camelCase JS keys for these fields (`emailVerified`,
+    `createdAt`, `updatedAt`) rather than snake_case, since `better-auth`'s
+    Drizzle adapter matches fields by JS property key, not SQL column name.
+    Matches the pattern already used in `session`/`account`. Column names
+    stay snake_case; every other table keeps snake_case JS keys too.
+- **Rejected alternatives:**
+  - Configuring `user.fields` mappings in the `better-auth` config instead
+    of renaming the JS keys — more config surface for no benefit, and
+    inconsistent with how `session`/`account` already handle this.
+- **Implications:** `users` is now a second documented exception (after
+  DEC-022) to the project's snake_case JS-key convention — required
+  wherever `better-auth` reads/writes a field directly. Don't "fix"
+  `emailVerified`/`createdAt`/`updatedAt` back to snake_case; it would
+  silently break `better-auth`'s field lookup.
+- **Status:** accepted
+
+## DEC-025: Per-model `generateId` callback — `users` deferred to Postgres, `better-auth` tables get UUID-formatted strings
+
+- **Date:** 2026-08-05
+- **Context:** `users.id` is a native `uuid` column, but `better-auth` by
+  default generates and inserts its own non-UUID-formatted ID string at the
+  application level, ignoring the column's `defaultRandom()`. This is
+  reasoned from a confirmed, widely-reported failure for this exact shape
+  (Drizzle + Postgres + uuid column + no `generateId` override) — **not yet
+  run against this project's own database.** Needs an actual signup test
+  before this is truly "accepted." `better-auth` supports a documented,
+  first-class pattern for exactly this — mixed ID types across models via a
+  `generateId` callback function, branching on `options.model`.
+- **Chosen:** A callback that returns `false` for the `user` model (defers
+  to Postgres's `defaultRandom()` — the same mechanism every other UUID PK
+  in this schema already uses) and `crypto.randomUUID()` for every other
+  model. Preferred over a global `generateId: "uuid"` setting because that
+  would make `better-auth` always generate `users.id` in JS and override
+  the column's own default — dead code, and the only UUID PK in the schema
+  not actually using `defaultRandom()`. The callback avoids that
+  inconsistency for `users` specifically.
+- **Rejected alternatives:**
+  - `advanced.database.generateId: false` (defer entirely to the database,
+    globally) — `session`, `account`, `verification` all have
+    `id: text("id").primaryKey()` with **no DB-level default at all** (only
+    `users.id` has `.defaultRandom()`). Global `false` would leave those
+    three tables with no ID generation mechanism and break every insert.
+  - `advanced.database.generateId: "uuid"` (global) — works, but makes
+    `users.id`'s `defaultRandom()` dead code (see Chosen).
+- **Implications:** This does **not** fully avoid DEC-022's territory —
+  `session`/`account`/`verification` still get their ID *value format*
+  changed from `better-auth`'s default string to a UUID-formatted string,
+  same as the global setting would have done. DEC-022's actual decision —
+  `text`-typed primary keys for those three tables — is unchanged. A
+  variant that preserves their exact original ID format (by calling
+  `better-auth`'s internal default generator directly instead of
+  `crypto.randomUUID()`) was considered but not adopted — it depends on an
+  internal utility path that hasn't been confirmed as stable public API,
+  which is a worse risk than a cosmetic string-format change on `text`
+  columns.
+<!-- - **Status:** proposed — needs an actual signup test against the real
+  database before flipping to accepted. -->
+- **Status:** Accepted — the signup test was run successfully against the real database, confirming that `users.id` is generated by Postgres and the other three tables get UUID-formatted strings.
+ 
