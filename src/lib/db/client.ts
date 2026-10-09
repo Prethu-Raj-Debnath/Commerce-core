@@ -1,16 +1,18 @@
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
+import { Pool } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
 
 import * as schema from "./schema";
 
-// const connectionString = process.env.NEON_DATABASE_URL;
-const connectionString = process.env.TEST_DATABASE_URL;
+// DEC-026: the Neon HTTP driver (`drizzle-orm/neon-http`) cannot run
+// transactions, but catalog writes span several tables (product + default
+// variant + inventory, see DEC-016). The Pool driver supports
+// `db.transaction()` at the cost of a WebSocket connection per pool.
+const connectionString = process.env.NEON_DATABASE_URL;
 
 if (!connectionString) {
   throw new Error("NEON_DATABASE_URL is not configured.");
 }
 
-export const db = drizzle({
-  client: neon(connectionString),
-  schema,
-});
+const pool = new Pool({ connectionString });
+
+export const db = drizzle({ client: pool, schema });

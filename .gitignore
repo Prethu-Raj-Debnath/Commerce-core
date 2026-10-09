@@ -38,3 +38,7 @@ next-env.d.ts
 # project-local (never commit)
 docs/personal-goal.md
 docs/issues.md
+/.commandcode/
+
+# Windows redirect artifact
+/nul

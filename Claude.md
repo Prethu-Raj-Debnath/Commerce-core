@@ -13,11 +13,13 @@ Keep this section current as the project evolves.
 
 ## Technology Stack
 
-- Backend: Next.js App Router Route Handlers (planned)
+- Backend: Next.js App Router Route Handlers
 - Frontend: Next.js, React, TypeScript, Tailwind CSS, shadcn/ui
-- Database: PostgreSQL (planned)
-- ORM: Drizzle ORM (planned)
-- Authentication: Not yet selected
+- Database: PostgreSQL (Neon)
+- ORM: Drizzle ORM — `neon-serverless` Pool driver, transactional (DEC-026)
+- Authentication: `better-auth` (DEC-021)
+- Media: Cloudinary (DEC-009)
+- Email: Resend (DEC-010)
 - Cache: None in Core Release (DEC-013)
 - Queue: None in Core Release
 - Deployment: Vercel (planned)
@@ -25,18 +27,18 @@ Keep this section current as the project evolves.
 ## Project Structure
 
 - Source: `src/`
-- API: `src/app/api/` (introduced with the first Route Handler)
-- Domain: `src/modules/` (implementation begins issue by issue)
-- Infrastructure: `src/lib/`; database and email directories are placeholders only
-- Tests: Not configured yet
+- API: `src/app/api/` — admin catalog endpoints under `src/app/api/admin/`
+- Domain: `src/modules/` — per-module service layers (see `docs/architecture/backend.md`)
+- Infrastructure: `src/lib/` — `db/`, `auth/`, `api/`, `cloudinary/`
+- Tests: `src/test/` — Vitest integration tests
 - Documentation: `docs/`
 ## Development
 
-- Test Command: Not configured yet
+- Test Command: `pnpm test` (Vitest; needs `TEST_DATABASE_URL`)
 - Lint Command: `pnpm lint`
 - Format Command: Not configured; Prettier is optional
 - Build Command: `pnpm build`
-- Migration Tool: Drizzle Kit (planned)
+- Migration Tool: Drizzle Kit (`pnpm db:generate`, `pnpm db:migrate`; test variants append `:test`)
 
 ## Conventions
 
