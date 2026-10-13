@@ -1,8 +1,23 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 
+import { siteConfig } from "@/lib/config/site"
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
+}
+
+const priceFormatter = new Intl.NumberFormat(siteConfig.currency.locale, {
+  style: "currency",
+  currency: siteConfig.currency.code,
+})
+
+/**
+ * Format a price held in integer minor units (`1999` → "$19.99", DEC-020) for
+ * display, using the single site-wide currency configuration.
+ */
+export function formatPrice(minorUnits: number): string {
+  return priceFormatter.format(minorUnits / 100)
 }
 
 /**
