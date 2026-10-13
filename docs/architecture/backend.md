@@ -114,7 +114,10 @@ export const GET = handle<Context>(async (_request, context) => {
 - Vitest, integration-first, against a dedicated `TEST_DATABASE_URL` branch
   (never the dev/production database).
 - `src/test/setup.ts` points the app DB client at the test branch; a guard
-  refuses to run if the test URL equals the dev URL.
+  (`src/test/db-identity.ts`, also applied before the migration in
+  `global-setup.ts`) refuses to run unless the dev and test URLs resolve to
+  different databases — comparing normalized endpoint identity and database
+  name, so Neon pooled/direct endpoint pairs of the same branch are rejected.
 - `src/test/global-setup.ts` applies migrations; `src/test/db.ts` truncates
   between tests.
 - Scope: critical business rules (catalog invariants, inventory, auth guards) —

@@ -7,11 +7,14 @@ export default async function globalSetup() {
   const { config } = await import("dotenv");
   config({ path: ".env.local" });
 
-  if (!process.env.TEST_DATABASE_URL) {
-    throw new Error(
-      "TEST_DATABASE_URL is not set. Integration tests need a dedicated Neon branch.",
-    );
-  }
+  // Same guard as src/test/setup.ts, applied before the migration runs — this
+  // is the first point that touches the database, so the isolation check must
+  // already hold here.
+  const { assertSafeTestDatabaseConfig } = await import("./db-identity");
+  assertSafeTestDatabaseConfig(
+    process.env.NEON_DATABASE_URL,
+    process.env.TEST_DATABASE_URL,
+  );
 
   const { migrate } = await import("drizzle-orm/neon-serverless/migrator");
   const { testDb } = await import("../lib/db/test-client");
