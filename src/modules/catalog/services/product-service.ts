@@ -11,6 +11,7 @@ import { isForeignKeyViolation, isUniqueViolation } from "@/lib/db/errors";
 import {
   categories,
   productCategories,
+  productImages,
   products,
   variants,
 } from "@/lib/db/schema";
@@ -53,7 +54,7 @@ export async function listProducts(status?: "draft" | "published") {
     orderBy: desc(products.created_at),
     with: {
       categories: { with: { category: true } },
-      images: { orderBy: asc(products.created_at) },
+      images: { orderBy: asc(productImages.sort_order) },
       variants: true,
     },
   });
@@ -64,7 +65,7 @@ export async function getProduct(productId: string) {
     where: and(eq(products.id, productId), isNull(products.deleted_at)),
     with: {
       categories: { with: { category: true } },
-      images: { orderBy: asc(products.created_at) },
+      images: { orderBy: asc(productImages.sort_order) },
       options: { with: { values: true } },
       variants: {
         with: { optionValues: true, inventory: true },

@@ -61,6 +61,23 @@ export const listProductsQuerySchema = z.object({
   status: z.enum(["draft", "published"]).optional(),
 });
 
+/* Storefront reads (Phase B) */
+
+export const storefrontListQuerySchema = z.object({
+  categorySlug: slugSchema.optional(),
+  minPrice: z.coerce.number().int().min(0).optional(),
+  maxPrice: z.coerce.number().int().min(0).optional(),
+  inStock: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(24),
+});
+
+export type StorefrontListInput = z.input<typeof storefrontListQuerySchema>;
+export type StorefrontListQuery = z.output<typeof storefrontListQuerySchema>;
+
 export const linkCategorySchema = z.object({
   categoryId: uuid,
 });
