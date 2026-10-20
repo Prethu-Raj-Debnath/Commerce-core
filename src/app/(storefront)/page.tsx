@@ -1,9 +1,14 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 
 import { ProductCard } from "@/components/storefront/product-card";
 import { siteConfig } from "@/lib/config/site";
 import { listCategories } from "@/modules/catalog/services/category-service";
 import { listStorefrontProducts } from "@/modules/catalog/services/storefront-service";
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 // DB-backed storefront pages render per request: V1 has no caching layer
 // (DEC-013), and static prerendering would freeze catalog data at build time.
