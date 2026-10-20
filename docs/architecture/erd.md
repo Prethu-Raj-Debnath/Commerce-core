@@ -138,6 +138,7 @@ Unique: (`provider_id`, `account_id`)
 | status | enum(`draft`, `published`) | not null, default `draft` |
 | is_disabled | boolean | not null, default `false` |
 | deleted_at | timestamp | nullable — soft delete / archive |
+| search_vector | tsvector | **generated always as** `to_tsvector('english', name \|\| ' ' \|\| coalesce(description, ''))` **stored** — DEC-011 full-text search over name + description ONLY (clarified scope: option values are not searched in V1). Maintained by PostgreSQL on every write path and backfilled when added. |
 | created_at | timestamp | |
 | updated_at | timestamp | |
 
@@ -156,6 +157,14 @@ index("products_purchasable_idx")
 ```
 Without this, every catalog listing query sequential-scans once real data
 volume exists. Cheap now, painful to add later under load.
+
+**Search index:** GIN on `search_vector` —
+```ts
+index("products_search_vector_idx").using("gin", table.search_vector)
+```
+This is what keeps keyword search from sequential-scanning. Queries must use
+the same text-search config (`english`) and `websearch_to_tsquery` against the
+column (see `src/modules/catalog/services/storefront-service.ts`).
 
 **Invariant enforcement:** "≥1 category" and "≥1 variant" are validated
 when a product moves from `draft` to `published`, not at product creation

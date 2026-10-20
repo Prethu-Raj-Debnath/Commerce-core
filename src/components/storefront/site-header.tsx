@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { SearchForm } from "@/components/storefront/search-form";
 import { siteConfig } from "@/lib/config/site";
 import { listCategories } from "@/modules/catalog/services/category-service";
 
@@ -28,22 +29,27 @@ export async function SiteHeader() {
         <Link href="/" className="text-lg font-semibold tracking-tight">
           {siteConfig.name}
         </Link>
-        {topLevel.length > 0 && (
-          <nav aria-label="Category navigation">
-            <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              {topLevel.map((category) => (
-                <li key={category.id}>
-                  <Link
-                    href={`/categories/${category.slug}`}
-                    className="text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    {category.name}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
+          {topLevel.length > 0 && (
+            <nav aria-label="Category navigation">
+              <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+                {topLevel.map((category) => (
+                  <li key={category.id}>
+                    <Link
+                      href={`/categories/${category.slug}`}
+                      className="text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      {category.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+          <div className="w-full md:w-56">
+            <SearchForm />
+          </div>
+        </div>
       </div>
     </header>
   );

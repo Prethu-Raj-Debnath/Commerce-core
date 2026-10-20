@@ -64,6 +64,10 @@ export const listProductsQuerySchema = z.object({
 /* Storefront reads (Phase B) */
 
 export const storefrontListQuerySchema = z.object({
+  // DEC-011 search over product name + description. Trimmed so blank or
+  // whitespace-only input collapses to "" — the service treats that as "no
+  // query", never a restrictive empty search.
+  q: z.string().trim().max(200).optional(),
   categorySlug: slugSchema.optional(),
   minPrice: z.coerce.number().int().min(0).optional(),
   maxPrice: z.coerce.number().int().min(0).optional(),

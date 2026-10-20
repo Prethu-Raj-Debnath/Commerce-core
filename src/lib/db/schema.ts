@@ -17,6 +17,7 @@ import {
   AnyPgColumn,
   boolean,
   check,
+  customType,
   index,
   integer,
   pgEnum,
@@ -27,6 +28,15 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
+
+/**
+ * PostgreSQL `tsvector` for full-text search (DEC-011). Not a core Drizzle
+ * column type — declared here so the search column stays in the normal
+ * schema → drizzle-kit migration flow.
+ */
+const tsvector = customType<{ data: string }>({
+  dataType: () => "tsvector",
+});
 
 /**
  * Enums
@@ -193,6 +203,17 @@ export const products = pgTable(
     status: productStatusEnum("status").notNull().default("draft"),
     is_disabled: boolean("is_disabled").notNull().default(false),
     deleted_at: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+    // DEC-011 full-text search over product name + description ONLY (clarified
+    // scope: option values are not searched in V1). PostgreSQL maintains this
+    // generated column on every write path — services, seeds, imports, raw
+    // inserts — and backfills it when the migration adds it, so the vectors
+    // can never drift from the row. Application-level maintenance was the
+    // alternative (matching "services own writes") but would silently miss any
+    // non-service write. `english` config gives stemming; queries must use the
+    // same config (see storefront-service).
+    search_vector: tsvector("search_vector").generatedAlwaysAs(
+      sql`to_tsvector('english', "name" || ' ' || coalesce("description", ''))`,
+    ),
     created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -204,6 +225,7 @@ export const products = pgTable(
     index("products_purchasable_idx")
       .on(table.status, table.is_disabled)
       .where(sql`${table.deleted_at} IS NULL`),
+    index("products_search_vector_idx").using("gin", table.search_vector),
   ],
 );
 

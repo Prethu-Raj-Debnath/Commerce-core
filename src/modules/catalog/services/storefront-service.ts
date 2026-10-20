@@ -14,6 +14,14 @@
  *   leaked.
  * - **Detail lookup** is by `slug` (`getStorefrontProduct`). Pages map the
  *   `NotFoundError` to `notFound()`.
+ * - **Search** (`q`, DEC-011): keyword matching over product **name and
+ *   description only** (option values are not searched in V1) via the
+ *   DB-maintained `products.search_vector` generated column, queried with
+ *   `websearch_to_tsquery('english', …)`. Blank/whitespace queries are
+ *   ignored entirely — they never narrow results. With `q`, ordering is by
+ *   `ts_rank` DESC (relevance) using the same `created_at`/`id` tiebreaks, so
+ *   pagination stays deterministic; without `q`, ordering is newest-first as
+ *   before.
  * - **Ordering** is newest first (`created_at DESC`, `id DESC` tiebreak) —
  *   deterministic across pages and page fetches. Sorting UI is Enhancement
  *   Backlog; this is the one stable order until then.
@@ -236,6 +244,18 @@ export async function listStorefrontProducts(
   // variant (DEC-019) and delete/unlink guards keep it true (DEC-019a).
   const agg = variantAggregate();
 
+  // Search dimension (DEC-011): name + description only, through the DB-
+  // maintained `search_vector` column (same `english` config as its
+  // definition). A blank/whitespace query is ignored entirely — never a
+  // restrictive empty-tsquery match.
+  const searchQuery =
+    query.q !== undefined && query.q !== ""
+      ? sql`websearch_to_tsquery('english', ${query.q})`
+      : null;
+  if (searchQuery) {
+    conditions.push(sql`${products.search_vector} @@ ${searchQuery}`);
+  }
+
   if (query.minPrice !== undefined) {
     conditions.push(sql`${agg.minPrice} >= ${query.minPrice}`);
   }
@@ -266,7 +286,16 @@ export async function listStorefrontProducts(
     .from(products)
     .innerJoin(agg, eq(agg.productId, products.id))
     .where(where)
-    .orderBy(desc(products.created_at), desc(products.id))
+    .orderBy(
+      // Search results are relevance-ordered; the created_at/id tiebreaks keep
+      // pagination deterministic either way. Without `q` the newest-first
+      // ordering is unchanged.
+      ...(searchQuery
+        ? [desc(sql`ts_rank(${products.search_vector}, ${searchQuery})`)]
+        : []),
+      desc(products.created_at),
+      desc(products.id),
+    )
     .limit(query.pageSize)
     .offset((query.page - 1) * query.pageSize);
 
