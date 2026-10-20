@@ -285,6 +285,19 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   PostgreSQL search becomes a measurable bottleneck or search quality
   requirements exceed what PostgreSQL can provide.
 - **Status:** accepted
+- **Addendum (2026-10-20):** The V1 search scope is **product name +
+  description only**; the "and attributes" wording above is not implemented
+  and should not be read as a requirement. Option values live in join tables
+  that a single indexed column cannot cover without trigger-maintained
+  aggregates, and the accepted trade-off is that option-value matching is
+  out of scope. Implementation: a PostgreSQL **generated** `products.
+  search_vector` tsvector column (`english` config, `name` + `description`)
+  with a GIN index — maintained by the database on every write path
+  (services, seeds, imports, raw inserts) and backfilled when the migration
+  adds it — queried with `websearch_to_tsquery('english', …)` and ordered by
+  `ts_rank` with deterministic `created_at`/`id` tiebreaks. See
+  `docs/architecture/erd.md` and
+  `src/modules/catalog/services/storefront-service.ts`.
 
 ---
 
@@ -777,5 +790,50 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   The RBAC helpers are the single enforcement point — handlers must not roll
   their own role checks. Middleware stays an optimistic cookie check only; the
   authoritative check is always in the handler.
+- **Status:** accepted
+
+## DEC-029: Storefront URL structure
+
+- **Date:** 2026-10-20
+- **Context:** DEC-004 requires the product/category URL structure to be
+  settled early, before content structure makes retrofitting canonicals
+  disruptive. Phase B needed concrete routes for listing, detail, category
+  browsing, search, and filtering.
+- **Chosen:** `/products` (listing + filters), `/products/[slug]` (product
+  detail), `/categories` (hierarchy index), `/categories/[slug]` (category
+  listing + filters), `/search?q=…`. Page 1 is the clean path (no `?page`
+  parameter); deeper pages carry `?page=N`. Search and filtered URLs are
+  `noindex` and canonicalize to their clean base page, except that a
+  category-only filter on `/products` canonicalizes to the equivalent
+  `/categories/[slug]` page.
+- **Rejected alternatives:** Nested catch-all category paths — rejected as
+  unnecessary for V1's shallow trees and harder to canonicalize; a `/catalog`
+  prefix — rejected as extra indirection with no current benefit.
+- **Implications:** The URL structure is now stable for sitemap, robots,
+  metadata, and canonical generation; changing it later requires redirects.
+  `/products?categorySlug=…` and `/categories/[slug]` render the same listing
+  (same service filter, ordering, pagination), so only the category URL is
+  indexable.
+- **Status:** accepted
+
+## DEC-030: Storefront reads via Server Components calling catalog services
+
+- **Date:** 2026-10-20
+- **Context:** Storefront pages are server-rendered and SEO-critical. DEC-008
+  names Route Handlers as the backend API layer, but Phase B had no
+  client-side consumer that needed a public read API.
+- **Chosen:** Storefront Server Components call the catalog module services
+  directly (`listStorefrontProducts`, `getStorefrontProduct`,
+  `categoryService.listCategories`). No public read Route Handlers exist for
+  SSR.
+- **Rejected alternatives:** Adding public read APIs now and consuming them
+  from Server Components — rejected under YAGNI: an extra HTTP hop and a
+  second contract to maintain with no current client consumer.
+- **Implications:** All storefront surfaces share B1's read contract and its
+  visibility, pricing, availability, search, and category-descendant
+  semantics; none of those rules are reimplemented in pages. When a real
+  client-side consumer appears (e.g. Phase C cart interactions), Route
+  Handlers can be added then, delegating to the same services — this decision
+  does not foreclose that.
 - **Status:** accepted
  

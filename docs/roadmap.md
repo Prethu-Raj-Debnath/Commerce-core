@@ -11,6 +11,9 @@
 - Product images (Cloudinary — DEC-009)
 
 ## Phase B — Storefront
+
+**Status:** complete — all items below are implemented, tested, and verified
+(URL structure and read-path decisions: DEC-029/DEC-030).
 - Home page
 - Product listing
 - Product detail page

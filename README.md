@@ -4,8 +4,9 @@ Commerce-Core is a production-oriented e-commerce foundation for small and
 medium-sized businesses. It is being built as a modular Next.js application
 with PostgreSQL as its single database.
 
-The current work is Phase A: Foundation. Product scope, architecture, and
-accepted decisions are documented in [`docs/`](docs/).
+Phases A (Foundation) and B (Storefront) are implemented. The next phase is
+Phase C (Commerce). Product scope, architecture, and accepted decisions are
+documented in [`docs/`](docs/).
 
 ## Local development
 
