@@ -16,6 +16,7 @@ import { BadRequestError, InvariantError, NotFoundError } from "@/lib/api/errors
 import { db } from "@/lib/db/client";
 import { isForeignKeyViolation } from "@/lib/db/errors";
 import { inventory } from "@/lib/db/schema";
+import type { DbExecutor } from "@/lib/db/types";
 
 export type StockLevel = {
   quantity: number;
@@ -164,4 +165,109 @@ export async function adjustQuantity(
 
     return { quantity: row.quantity, lowStockThreshold: row.low_stock_threshold };
   });
+}
+
+type ReservationLine = {
+  variantId: string;
+  quantity: number;
+};
+
+/**
+ * Validate, merge duplicate variants, and sort ascending by variant id.
+ *
+ * Ascending variant-id order is the deadlock guarantee from
+ * `docs/architecture/checkout-flow.md`: every path that touches inventory rows
+ * acquires them in the same order, so overlapping checkouts cannot form a
+ * lock cycle.
+ */
+function normalizeReservationLines(
+  lines: ReservationLine[],
+): ReservationLine[] {
+  const merged = new Map<string, number>();
+
+  for (const line of lines) {
+    if (!Number.isInteger(line.quantity) || line.quantity <= 0) {
+      throw new BadRequestError("Quantity must be a positive integer.");
+    }
+    merged.set(
+      line.variantId,
+      (merged.get(line.variantId) ?? 0) + line.quantity,
+    );
+  }
+
+  return [...merged]
+    .map(([variantId, quantity]) => ({ variantId, quantity }))
+    .sort((a, b) =>
+      a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0,
+    );
+}
+
+/**
+ * Reserve stock by decrementing each variant once, inside the caller's
+ * transaction. Never opens a transaction and never catches errors — call it
+ * from `db.transaction` (Checkout T1) so a later failure rolls all
+ * decrements back together with the order.
+ *
+ * The guard lives in the UPDATE (`quantity >= n`), so concurrent reservations
+ * cannot oversell. A missing inventory row matches no row and therefore means
+ * zero stock.
+ */
+export async function reserveStock(
+  executor: DbExecutor,
+  lines: ReservationLine[],
+): Promise<void> {
+  for (const line of normalizeReservationLines(lines)) {
+    const [row] = await executor
+      .update(inventory)
+      .set({
+        quantity: sql`${inventory.quantity} - ${line.quantity}`,
+        updated_at: new Date(),
+      })
+      .where(
+        and(
+          eq(inventory.variant_id, line.variantId),
+          sql`${inventory.quantity} >= ${line.quantity}`,
+        ),
+      )
+      .returning({ variantId: inventory.variant_id });
+
+    if (!row) {
+      throw new InvariantError("Insufficient stock.", {
+        variantId: line.variantId,
+        quantity: line.quantity,
+      });
+    }
+  }
+}
+
+/**
+ * Release previously reserved stock by incrementing each variant once, inside
+ * the caller's transaction. Never opens a transaction and never catches
+ * errors — call it only from the successful cancellation transition so the
+ * release commits atomically with the status change.
+ *
+ * A missing inventory row is a broken reservation invariant (a reserved
+ * variant always has an inventory row), so it throws rather than inserting.
+ */
+export async function releaseStock(
+  executor: DbExecutor,
+  lines: ReservationLine[],
+): Promise<void> {
+  for (const line of normalizeReservationLines(lines)) {
+    const [row] = await executor
+      .update(inventory)
+      .set({
+        quantity: sql`${inventory.quantity} + ${line.quantity}`,
+        updated_at: new Date(),
+      })
+      .where(eq(inventory.variant_id, line.variantId))
+      .returning({ variantId: inventory.variant_id });
+
+    if (!row) {
+      throw new InvariantError("Released variant has no inventory row.", {
+        variantId: line.variantId,
+        quantity: line.quantity,
+      });
+    }
+  }
 }

@@ -73,6 +73,8 @@ Catalog doesn't.
 **Depends on:** Nothing — validates against variant IDs it's given, does
 not itself call Catalog.
 
+Inventory also exposes transaction-aware `reserveStock`/`releaseStock` that Checkout calls inside its own transaction (DEC-032, `checkout-flow.md`).
+
 ---
 
 ## Cart
