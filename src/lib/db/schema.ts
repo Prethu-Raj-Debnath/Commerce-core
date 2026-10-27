@@ -21,6 +21,7 @@ import {
   index,
   integer,
   pgEnum,
+  pgSequence,
   pgTable,
   primaryKey,
   text,
@@ -48,6 +49,29 @@ export const productStatusEnum = pgEnum("product_status", [
   "draft",
   "published",
 ]);
+
+export const orderStatusEnum = pgEnum("order_status", [
+  "pending",
+  "paid",
+  "cancelled",
+  "shipped",
+  "delivered",
+]);
+
+export const paymentStatusEnum = pgEnum("payment_status", [
+  "pending",
+  "succeeded",
+  "failed",
+  "expired",
+]);
+
+/**
+ * Human-readable order numbers (DEC-034), displayed as `ORD-1001`. Declared as
+ * a sequence so the migration creates it; gaps are expected.
+ */
+export const orderNumberSequence = pgSequence("order_number_seq", {
+  startWith: 1000,
+});
 
 /**
  * Users
@@ -475,6 +499,246 @@ export const inventory = pgTable(
     check("inventory_quantity_nonnegative", sql`${table.quantity} >= 0`),
   ],
 );
+
+/**
+ * Carts
+ *
+ * DEC-033: one live cart per identity — a signed-in customer (`user_id`) or a
+ * guest identified by the SHA-256 hash of an httpOnly cookie token
+ * (`token_hash`). `num_nonnulls = 1` makes "exactly one of the two" a database
+ * rule; `NULL`s are distinct under both unique constraints, so customer and
+ * guest carts do not collide.
+ *
+ * No automatic expiry in V1 (no cron): abandoned guest carts accumulate.
+ */
+
+export const carts = pgTable(
+  "carts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    user_id: uuid("user_id")
+      .unique()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token_hash: text("token_hash").unique(),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "carts_identity_exclusive",
+      sql`num_nonnulls(${table.user_id}, ${table.token_hash}) = 1`,
+    ),
+  ],
+);
+
+export type Cart = typeof carts.$inferSelect;
+
+/**
+ * Cart items.
+ *
+ * The composite PK is one line per variant per cart, so quantity is absolute
+ * and duplicate lines are impossible; it also serves every `WHERE cart_id = ?`
+ * read. No price column, ever — totals are computed live from
+ * `variants.price` (DEC-033).
+ *
+ * The lower/upper quantity bounds are implementation guards only; the real
+ * availability check is at checkout.
+ */
+
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    cart_id: uuid("cart_id")
+      .notNull()
+      .references(() => carts.id, { onDelete: "cascade" }),
+    variant_id: uuid("variant_id")
+      .notNull()
+      .references(() => variants.id, { onDelete: "cascade" }),
+    quantity: integer("quantity").notNull(),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.cart_id, table.variant_id] }),
+    index("cart_items_variant_id_idx").on(table.variant_id),
+    check("cart_items_quantity_positive", sql`${table.quantity} > 0`),
+    check("cart_items_quantity_max", sql`${table.quantity} <= 999`),
+  ],
+);
+
+export type CartItem = typeof cartItems.$inferSelect;
+
+/**
+ * Orders
+ *
+ * DEC-034: an immutable snapshot of a purchase attempt. `user_id` is nullable
+ * and SET NULL on account deletion so order history survives; guest orders are
+ * identified by a unique `access_token` instead. `cart_id` is an operational
+ * reference (cleared on payment) and also SET NULL, not part of the snapshot.
+ *
+ * `order_number` comes from `order_number_seq`; gaps are expected.
+ */
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    order_number: integer("order_number")
+      .notNull()
+      .unique()
+      .default(sql`nextval('order_number_seq')`),
+    user_id: uuid("user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    email: text("email").notNull(),
+    status: orderStatusEnum("status").notNull().default("pending"),
+    subtotal: integer("subtotal").notNull(),
+    shipping_total: integer("shipping_total").notNull(),
+    total: integer("total").notNull(),
+    shipping_name: text("shipping_name").notNull(),
+    shipping_line1: text("shipping_line1").notNull(),
+    shipping_line2: text("shipping_line2"),
+    shipping_city: text("shipping_city").notNull(),
+    shipping_region: text("shipping_region"),
+    shipping_postal_code: text("shipping_postal_code").notNull(),
+    shipping_country: text("shipping_country").notNull(),
+    access_token: text("access_token").unique(),
+    cart_id: uuid("cart_id").references(() => carts.id, {
+      onDelete: "set null",
+    }),
+    paid_at: timestamp("paid_at", { withTimezone: true, mode: "date" }),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("orders_user_id_created_at_idx").on(
+      table.user_id,
+      table.created_at.desc(),
+    ),
+    index("orders_cart_id_idx").on(table.cart_id),
+    check("orders_subtotal_nonnegative", sql`${table.subtotal} >= 0`),
+    check(
+      "orders_shipping_total_nonnegative",
+      sql`${table.shipping_total} >= 0`,
+    ),
+    check(
+      "orders_total_matches_sum",
+      sql`${table.total} = ${table.subtotal} + ${table.shipping_total}`,
+    ),
+  ],
+);
+
+export type Order = typeof orders.$inferSelect;
+
+/**
+ * Order items.
+ *
+ * Immutable snapshot: display data is copied at creation and never joined
+ * live. `variant_id` is RESTRICT so a variant with order history cannot be
+ * hard-deleted (DEC-018). No `updated_at` — a purchased line never changes.
+ */
+
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    order_id: uuid("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    variant_id: uuid("variant_id")
+      .notNull()
+      .references(() => variants.id, { onDelete: "restrict" }),
+    product_name: text("product_name").notNull(),
+    variant_sku: text("variant_sku").notNull(),
+    option_label: text("option_label"),
+    unit_price: integer("unit_price").notNull(),
+    quantity: integer("quantity").notNull(),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    unique("order_items_order_id_variant_id_unique").on(
+      table.order_id,
+      table.variant_id,
+    ),
+    index("order_items_variant_id_idx").on(table.variant_id),
+    check("order_items_unit_price_nonnegative", sql`${table.unit_price} >= 0`),
+    check("order_items_quantity_positive", sql`${table.quantity} > 0`),
+  ],
+);
+
+export type OrderItem = typeof orderItems.$inferSelect;
+
+/**
+ * Payments
+ *
+ * One payment attempt per order (unique `order_id`); a retry creates a new
+ * order, not a second payment row. Provider ids are nullable in the brief
+ * window before Stripe returns them, and unique so webhook lookups are
+ * idempotent.
+ */
+
+export const payments = pgTable(
+  "payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    order_id: uuid("order_id")
+      .notNull()
+      .unique()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    status: paymentStatusEnum("status").notNull().default("pending"),
+    amount: integer("amount").notNull(),
+    provider_session_id: text("provider_session_id").unique(),
+    provider_payment_intent_id: text("provider_payment_intent_id").unique(),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("payments_amount_nonnegative", sql`${table.amount} >= 0`),
+  ],
+);
+
+export type Payment = typeof payments.$inferSelect;
+
+/**
+ * Stripe events
+ *
+ * Processed-webhook ledger (DEC-035). The unique `provider_event_id` makes
+ * `INSERT … ON CONFLICT DO NOTHING` a race-free claim; the UUID `id` preserves
+ * the project's PK convention. Existence means "processed" — the row is
+ * written in the same transaction as the state change it guards.
+ */
+
+export const stripeEvents = pgTable("stripe_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  provider_event_id: text("provider_event_id").notNull().unique(),
+  type: text("type").notNull(),
+  processed_at: timestamp("processed_at", {
+    withTimezone: true,
+    mode: "date",
+  })
+    .notNull()
+    .defaultNow(),
+});
+
+export type StripeEvent = typeof stripeEvents.$inferSelect;
 
 /**
  * Relations

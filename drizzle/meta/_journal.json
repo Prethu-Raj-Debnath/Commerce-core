@@ -15,6 +15,13 @@
       "when": 1792480216087,
       "tag": "0001_plain_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793075313365,
+      "tag": "0002_broken_kinsey_walden",
+      "breakpoints": true
     }
   ]
 }

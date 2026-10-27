@@ -9,6 +9,12 @@ import { testDb } from "@/lib/db/test-client";
 export async function resetDatabase(): Promise<void> {
   await testDb.execute(sql`
     TRUNCATE TABLE
+      stripe_events,
+      payments,
+      order_items,
+      orders,
+      cart_items,
+      carts,
       variant_option_values,
       product_option_values,
       product_options,
@@ -24,4 +30,7 @@ export async function resetDatabase(): Promise<void> {
       users
     RESTART IDENTITY CASCADE
   `);
+
+  // Standalone sequences are not covered by RESTART IDENTITY.
+  await testDb.execute(sql`ALTER SEQUENCE order_number_seq RESTART WITH 1000`);
 }
