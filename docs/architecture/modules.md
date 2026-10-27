@@ -120,6 +120,9 @@ justifies it.
 (initiate + receive outcome), Orders (create), Notifications (trigger
 confirmation). *(Promotions, once built — see below.)*
 
+The order state machine, transaction boundaries, and lock ordering are documented in
+`docs/architecture/checkout-flow.md`.
+
 ---
 
 ## Payments

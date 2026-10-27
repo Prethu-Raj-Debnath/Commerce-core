@@ -1104,6 +1104,10 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   `checkout.session.expired` webhook is a no-op via the status guard.
   UNCERTAIN: verify in Stripe docs that an open Checkout Session can be
   expired via the API and what error is returned if it already completed.
+  The old order's payment becomes `expired`. T1 re-checks for a pending
+  order after taking the cart row lock and returns 409 "checkout in
+  progress" if one exists, so two simultaneous checkouts cannot create two
+  pending orders for one cart.
 - **Rejected alternatives:**
   - Reusing the existing session URL — the cart may have changed, totals
     would mismatch, and the URL would need storing.

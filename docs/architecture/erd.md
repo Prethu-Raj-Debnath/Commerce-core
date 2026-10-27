@@ -340,6 +340,9 @@ catch this, but it's a cheap guarantee to have anyway.
 
 # Phase C — Commerce
 
+The order state machine, transaction boundaries, and lock ordering are documented in
+`docs/architecture/checkout-flow.md`.
+
 Phase C adds the cart, order, payment, and webhook-idempotency tables. No
 Phase A table is altered. The order state machine and the stock
 reserve/release rules are recorded in DEC-031…DEC-037; this section is the
