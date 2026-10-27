@@ -1,9 +1,14 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 
 import { ConflictError, InvariantError, NotFoundError } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
 import { isUniqueViolation } from "@/lib/db/errors";
-import { variantOptionValues, variants } from "@/lib/db/schema";
+import {
+  productOptionValues,
+  productOptions,
+  variantOptionValues,
+  variants,
+} from "@/lib/db/schema";
 import type { CreateVariantInput, UpdateVariantInput } from "../validation";
 import {
   assertImageBelongsToProduct,
@@ -92,6 +97,58 @@ export async function createVariant(
     }
     throw error;
   }
+}
+
+/**
+ * Human-readable option label for one or more variants, e.g.
+ * `"Size: M, Color: Blue"`. Options are ordered by the product's existing
+ * option order (creation order, id tiebreak — the same order storefront reads
+ * use). A variant with no options maps to `null`.
+ *
+ * This is the single implementation: cart display and the future order
+ * snapshot must both call it rather than formatting labels themselves.
+ */
+export async function getVariantOptionLabels(
+  variantIds: string[],
+): Promise<Map<string, string | null>> {
+  const labels = new Map<string, string | null>();
+  for (const variantId of variantIds) {
+    labels.set(variantId, null);
+  }
+  if (variantIds.length === 0) {
+    return labels;
+  }
+
+  const rows = await db
+    .select({
+      variantId: variantOptionValues.variant_id,
+      optionName: productOptions.name,
+      value: productOptionValues.value,
+    })
+    .from(variantOptionValues)
+    .innerJoin(
+      productOptionValues,
+      eq(variantOptionValues.option_value_id, productOptionValues.id),
+    )
+    .innerJoin(
+      productOptions,
+      eq(productOptionValues.option_id, productOptions.id),
+    )
+    .where(inArray(variantOptionValues.variant_id, variantIds))
+    .orderBy(asc(productOptions.created_at), asc(productOptions.id));
+
+  const partsByVariant = new Map<string, string[]>();
+  for (const row of rows) {
+    const parts = partsByVariant.get(row.variantId) ?? [];
+    parts.push(`${row.optionName}: ${row.value}`);
+    partsByVariant.set(row.variantId, parts);
+  }
+
+  for (const [variantId, parts] of partsByVariant) {
+    labels.set(variantId, parts.length > 0 ? parts.join(", ") : null);
+  }
+
+  return labels;
 }
 
 export async function updateVariant(id: string, input: UpdateVariantInput) {
