@@ -287,7 +287,11 @@ describe("canonical policy", () => {
     const firstPage = await productsMetadata({
       searchParams: Promise.resolve({ categorySlug: "apparel" }),
     });
-    expect(firstPage.robots?.index).toBe(false);
+    expect(typeof firstPage.robots).toBe("object");
+    expect(firstPage.robots).not.toBeNull();
+    if (typeof firstPage.robots === "object" && firstPage.robots !== null) {
+      expect(firstPage.robots.index).toBe(false);
+    }
     expect(firstPage.alternates?.canonical).toBe("/categories/apparel");
 
     const secondPage = await productsMetadata({
@@ -308,7 +312,14 @@ describe("canonical policy", () => {
     const unknownCategory = await productsMetadata({
       searchParams: Promise.resolve({ categorySlug: "nope" }),
     });
-    expect(unknownCategory.robots?.index).toBe(false);
+    expect(typeof unknownCategory.robots).toBe("object");
+    expect(unknownCategory.robots).not.toBeNull();
+    if (
+      typeof unknownCategory.robots === "object" &&
+      unknownCategory.robots !== null
+    ) {
+      expect(unknownCategory.robots.index).toBe(false);
+    }
     expect(unknownCategory.alternates?.canonical).toBe("/products");
 
     const mixed = await productsMetadata({

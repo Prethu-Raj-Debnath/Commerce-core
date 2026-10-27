@@ -280,14 +280,25 @@ describe("filter metadata (DEC-004)", () => {
     const filtered = await productsMetadata({
       searchParams: Promise.resolve({ minPrice: "25" }),
     });
-    expect(filtered.robots?.index).toBe(false);
+    expect(typeof filtered.robots).toBe("object");
+    expect(filtered.robots).not.toBeNull();
+    if (typeof filtered.robots === "object" && filtered.robots !== null) {
+      expect(filtered.robots.index).toBe(false);
+    }
     expect(filtered.alternates?.canonical).toBe("/products");
 
     const categoryFiltered = await categoryMetadata({
       params: Promise.resolve({ slug: "cat-a" }),
       searchParams: Promise.resolve({ inStock: "true" }),
     });
-    expect(categoryFiltered.robots?.index).toBe(false);
+    expect(typeof categoryFiltered.robots).toBe("object");
+    expect(categoryFiltered.robots).not.toBeNull();
+    if (
+      typeof categoryFiltered.robots === "object" &&
+      categoryFiltered.robots !== null
+    ) {
+      expect(categoryFiltered.robots.index).toBe(false);
+    }
     expect(categoryFiltered.alternates?.canonical).toBe("/categories/cat-a");
   });
 
@@ -297,14 +308,18 @@ describe("filter metadata (DEC-004)", () => {
     const plain = await productsMetadata({
       searchParams: Promise.resolve({}),
     });
-    expect(plain.robots?.index).toBeUndefined();
+    if (typeof plain.robots === "object" && plain.robots !== null) {
+      expect(plain.robots.index).toBeUndefined();
+    }
     expect(plain.alternates?.canonical).toBe("/products");
 
     const categoryPlain = await categoryMetadata({
       params: Promise.resolve({ slug: "cat-a" }),
       searchParams: Promise.resolve({}),
     });
-    expect(categoryPlain.robots?.index).toBeUndefined();
+    if (typeof categoryPlain.robots === "object" && categoryPlain.robots !== null) {
+      expect(categoryPlain.robots.index).toBeUndefined();
+    }
     expect(categoryPlain.alternates?.canonical).toBe("/categories/cat-a");
   });
 });

@@ -236,10 +236,18 @@ describe("/search page", () => {
     const withQuery = await metadataFor({ q: "linen" });
     expect(withQuery.title).toBe("Search — linen");
     expect(withQuery.alternates?.canonical).toBe("/search");
-    expect(withQuery.robots?.index).toBe(false);
+    expect(typeof withQuery.robots).toBe("object");
+    expect(withQuery.robots).not.toBeNull();
+    if (typeof withQuery.robots === "object" && withQuery.robots !== null) {
+      expect(withQuery.robots.index).toBe(false);
+    }
 
     const withoutQuery = await metadataFor();
     expect(withoutQuery.title).toBe("Search");
-    expect(withoutQuery.robots?.index).toBe(false);
+    expect(typeof withoutQuery.robots).toBe("object");
+    expect(withoutQuery.robots).not.toBeNull();
+    if (typeof withoutQuery.robots === "object" && withoutQuery.robots !== null) {
+      expect(withoutQuery.robots.index).toBe(false);
+    }
   });
 });
