@@ -8,11 +8,39 @@ import * as schema from "@/lib/db/schema";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
+let warnedMissingEmailFrom = false;
+
+function resolveEmailFrom(): string | null {
+  const from = process.env.EMAIL_FROM;
+  if (from) {
+    return from;
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    console.error("EMAIL_FROM is not set; skipping email send.");
+    return null;
+  }
+
+  if (!warnedMissingEmailFrom) {
+    warnedMissingEmailFrom = true;
+    console.warn(
+      'EMAIL_FROM is not set; falling back to "onboarding@resend.dev".',
+    );
+  }
+
+  return "onboarding@resend.dev";
+}
+
 function sendEmail(options: { to: string; subject: string; html: string }) {
   // Deliberately not awaited — avoids timing-attack surface on auth endpoints.
   // On Vercel/serverless, wrap in `after()` (Next 15) or platform waitUntil
   // if emails are getting dropped before the response completes.
-  resend.emails.send({ from: "onboarding@resend.dev", ...options }).catch((err) => {
+  const from = resolveEmailFrom();
+  if (!from) {
+    return;
+  }
+
+  resend.emails.send({ from, ...options }).catch((err) => {
     console.error("Failed to send email:", err);
   });
 }
