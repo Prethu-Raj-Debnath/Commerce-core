@@ -81,8 +81,11 @@ not itself call Catalog.
 
 **Responsibilities:**
 - Line-item management (add/remove/update quantity)
-- Persistence across devices for logged-in customers; ephemeral for guests
-- Running price total (pre-tax, pre-shipping)
+- DB-backed carts for guests and customers: guests are identified by a random token in an
+  httpOnly cookie; customer carts persist across devices; a guest cart merges into the
+  customer cart on sign-in
+- Running price total (pre-tax, pre-shipping), computed live from current variant prices
+  and never stored on cart rows
 
 **Owns:** Cart, cart items
 
@@ -101,7 +104,8 @@ primary orchestrator — owns no data itself, exists to coordinate the
 modules that do.
 
 **Responsibilities:**
-- Collect shipping and billing details
+- Collect email and shipping details; Stripe-hosted Checkout collects card and billing
+  information, and no billing address is stored (DEC-031)
 - Apply the configurable flat-rate shipping cost (V1 — no separate Shipping module)
 - Validate inventory at the point of purchase
 - Coordinate payment and react to its outcome
@@ -127,7 +131,8 @@ confirmation). *(Promotions, once built — see below.)*
 - Verify and process Stripe webhooks
 - Report payment success/failure back to its caller
 
-**Owns:** Payment records (transaction id, status, provider reference)
+**Owns:** Payment records (transaction id, status, provider reference), including the
+processed Stripe event ledger (`stripe_events`) used for webhook idempotency (DEC-035)
 
 **Depends on:** Nothing — deliberately isolated so it's independently
 testable and so a second provider's cost is contained to this module (see
@@ -253,10 +258,11 @@ decision, deferred until that phase.
 - **Error handling** has two layers: each module defines its own domain
   errors (e.g. Inventory's out-of-stock error); translating those into
   API-facing responses is a shared, cross-cutting concern.
-- **Idempotency** (Stripe webhook delivery, payment confirmation) is a
-  cross-cutting concern handled within Checkout's order-creation path —
-  storing processed event IDs and rejecting duplicates before any state
-  mutation runs.
+- **Idempotency** (Stripe webhook delivery, payment confirmation) is
+  enforced inside Checkout's order-creation transaction, but the
+  processed-event ledger (`stripe_events`) is owned by Payments and claimed
+  through its interface; duplicates are rejected before any state mutation
+  runs (DEC-035).
 
 ---
 

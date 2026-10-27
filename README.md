@@ -63,4 +63,4 @@ mixing domain logic while still keeping each implementation incremental.
 - [`docs/roadmap.md`](docs/roadmap.md) — delivery sequence
 - [`docs/tech-stack.md`](docs/tech-stack.md) — selected technologies
 - [`docs/architecture/overview.md`](docs/architecture/overview.md) — system overview
-- [`docs/decision.md`](docs/decision.md) — accepted engineering decisions
+- [`docs/decisions.md`](docs/decisions.md) — accepted engineering decisions

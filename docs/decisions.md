@@ -836,4 +836,287 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   Handlers can be added then, delegating to the same services — this decision
   does not foreclose that.
 - **Status:** accepted
+
+## DEC-031: Stripe-hosted Checkout Session, created after the pending order
+
+- **Date:** 2026-10-27
+- **Context:** Phase C must collect payment for a cart. DEC-002 fixes Stripe
+  and requires every SDK call inside one Payments module. The project also
+  requires guest checkout and a shipping address in its own form, and
+  decision 2 requires stock to be reserved before the session exists.
+- **Chosen:** Stripe-hosted Checkout Session (redirect). Checkout collects
+  email and the shipping address in our form; Stripe collects card and
+  billing. The server creates the `pending` order (`orders` + `order_items` +
+  stock reservation + a `pending` `payments` row) in one transaction, then
+  creates the Stripe session with `customer_email` and
+  `client_reference_id`, `{ orderId, orderNumber }` metadata, a single line
+  item whose amount is the order total, a short `expires_at`, and
+  success/cancel URLs on our domain. Shipping is a flat rate from
+  `siteConfig.shipping.flatRateMinorUnits` with no free-shipping threshold in
+  V1 (this clarifies the "if any" wording in DEC-012). V1 restricts the
+  session to the card payment method. ASSUMPTION: card-only, so asynchronous
+  payment states do not arise. UNCERTAIN: verify in Stripe docs the
+  `expires_at` minimum (believed 30 minutes), metadata limits, and the exact
+  `payment_status` value.
+- **Rejected alternatives:**
+  - Payment Element / Payment Intents with a custom card form — more client
+    code, more of the payment UI and SCA handling on us, and no hosted
+    address collection. It buys control V1 does not need.
+  - Creating the Stripe session before the order — then a successful payment
+    could exist for an order whose stock reservation failed, forcing a refund
+    path. Directly contradicts decision 2.
+  - Itemized Stripe line items (products + shipping) — Stripe would recompute
+    a total that must match our snapshot exactly; our order snapshot is the
+    contract. The Stripe page shows the final total, and the confirmation
+    email carries the item detail.
+  - Enabling every Stripe payment method — introduces
+    `async_payment_succeeded` / `async_payment_failed` windows and a longer
+    state machine for no V1 requirement.
+- **Implications:** The checkout UX leaves the site and returns via
+  redirects; redirects are never trusted as payment proof, only webhooks
+  are. No billing address is stored anywhere. Stripe ids live only in
+  `payments`. A second provider would still mean rewriting
+  `payment-service.ts` (DEC-002), not adding an adapter. Enabling async
+  payment methods later requires adding the async state transitions and
+  their events.
+- **Status:** accepted
+
+## DEC-032: Stock reserved by decrementing `inventory` in the order transaction
+
+- **Date:** 2026-10-27
+- **Context:** Two customers can check out the last unit concurrently, and
+  the system must never oversell. The PRD validates stock at checkout, not at
+  add-to-cart. Decision 2 requires reservation in the same transaction as the
+  pending order, before Stripe, with release on expiry/failure and **no cron,
+  queue, or Redis**.
+- **Chosen:** No reservation table. Checkout decrements `inventory.quantity`
+  inside the order-creation transaction with a guarded
+  `UPDATE … WHERE variant_id = ? AND quantity >= n` per line, in ascending
+  variant-id order, rolled back atomically if any line is short. Release is
+  the inverse guarded increment, performed only inside a successful
+  `pending → cancelled` transition, in the same transaction as that status
+  change. `orders.status` is the record that a reservation is held.
+- **Rejected alternatives:**
+  - A `reservations` table with expiry timestamps and a reconciliation job —
+    a second source of truth for stock, plus a cron. Excluded by decision 2
+    and unnecessary for SMB scale.
+  - Decrementing in the webhook after payment — two buyers can both pay for
+    the last unit; the refund/oversell path is worse than holding stock
+    briefly.
+  - Reserving at add-to-cart — contradicts the PRD rule and would let
+    abandoned carts starve inventory.
+  - Application-level "read quantity, compare, then write" — the classic
+    race; the database-level guard is the only reliable check.
+  - Soft reservations using `available = quantity - reserved` columns — same
+    complexity as a reservation table with no benefit here.
+- **Implications:** Stock is unavailable during payment (bounded by session
+  expiry, targeted at ~30 minutes; UNCERTAIN: verify in Stripe docs). A
+  crash between the order commit and the Stripe call can strand a
+  reservation; no cron can reclaim it, so Phase D admin cancellation is the
+  manual backstop. The existing `adjustQuantity` cannot
+  be reused as-is inside checkout because it opens its own transaction;
+  Inventory gains transaction-aware `reserveStock`/`releaseStock` functions
+  that reuse its guarded-UPDATE semantics. Tests must exercise genuinely
+  concurrent checkouts (using `src/test/concurrency.ts`) and assert both the
+  API outcomes and final `inventory.quantity`.
+- **Status:** accepted
+
+## DEC-033: DB-backed carts keyed by `user_id` or a hashed guest token; lazy merge on sign-in
+
+- **Date:** 2026-10-27
+- **Context:** Carts must work for guests and persist for customers across
+  devices. Decision 3 requires `carts`/`cart_items`, a random token in an
+  httpOnly cookie for guests, and a merge on sign-in, with prices read live
+  and never stored.
+- **Chosen:** Two tables. A cart is owned by exactly one of `user_id` or a
+  SHA-256 hash of a 32-byte cookie token (`num_nonnulls = 1`; unique index on
+  `user_id`, where `NULL`s are distinct). The raw token exists only in the
+  httpOnly `SameSite=Lax` cookie. Merge is lazy in the cart service: any cart
+  operation with a session and a guest cookie adopts the guest cart when the
+  customer has none, or sums quantities per variant into the customer cart
+  and deletes the guest cart. Both carts are locked in ascending id order.
+  Cart lines store `variant_id` + `quantity` only; display prices and totals
+  are computed live from `variants.price`.
+- **Rejected alternatives:**
+  - Cookie-only cart (signed payload of items) — no DB, but size limits, no
+    cross-device persistence, unreliable merge, and a second cart
+    representation.
+  - Redis/session-store cart — DEC-013 excludes Redis from the Core Release.
+  - Merging in a better-auth hook — couples cart behavior to auth-library
+    internals and misses sign-in paths not routed through that hook. Lazy
+    resolution works for every request regardless of how the session was
+    created.
+  - Storing `unit_price` in `cart_items` — creates the exact stale-price
+    divergence the decision forbids; live reads are one join.
+  - One cart per browser session — duplicates carts for the same customer and
+    complicates merging.
+- **Implications:** Every cart render costs one Cart query joining live
+  variant/product data. A stale cookie after a merge is harmless and
+  disappears on the next response that can set cookies (route handlers;
+  Server Components cannot). Two concurrent first-add requests can create two
+  guest carts and lose one cookie's items — rare, accepted. Carts have no
+  automatic expiry in V1, so abandoned guest carts accumulate.
+- **Status:** accepted
+
+## DEC-034: Immutable order snapshot, sequence-based order number, guest access token
+
+- **Date:** 2026-10-27
+- **Context:** Order history must remain correct after prices change,
+  products are renamed, or variants are retired. Guests must be able to view
+  their order without an account. Decision 4 requires an immutable snapshot,
+  a nullable `user_id`, an unguessable access token, and a human-readable
+  order number.
+- **Chosen:** `orders` + `order_items` copy product name, SKU, option label,
+  unit price, quantity, email, shipping address, subtotal, shipping, and
+  total at creation. Order number comes from a PostgreSQL sequence
+  (`order_number_seq`), displayed as `ORD-1001`. Guest orders get a 32-byte
+  random `access_token`; customer orders do not. The order page authorizes
+  either by session ownership (`orders.user_id = session.user.id`) or by
+  `(order_number, access_token)`; every other case returns 404. Prices are
+  integer minor units; currency comes from config (DEC-020).
+- **Rejected alternatives:**
+  - Reading names/prices live from Catalog — history would change silently
+    and break when a variant is deleted.
+  - A JSONB line-items blob on `orders` — no per-item constraints or
+    indexes, and Phase D admin item queries would be worse; relational rows
+    cost little here.
+  - Requiring an account to view an order — contradicts guest checkout and
+    the PRD.
+  - HMAC-signed stateless token — needs key management and cannot be revoked
+    per order; a random DB value is simpler and revocable.
+  - Storing only the token hash — the raw token must be re-sent in the
+    confirmation email after payment (a different request), so hashing would
+    force regeneration at payment time or a second secret store, and
+    regeneration would invalidate the first link. Accepted trade-off: the
+    token is stored raw in `orders`; it is a per-order read capability, not
+    an account credential.
+  - Order id as the public number — a UUID is not human-readable over the
+    phone.
+  - Deriving the order number from a random string — less usable for support
+    than a sequence; the access token, not the number, is the secret.
+- **Implications:** `order_items.variant_id` is RESTRICT, so a variant with
+  order history cannot be hard-deleted (DEC-018). A paid order can never have
+  its email/address/items edited. Automatic account linking by email
+  (claiming a guest order after signup) is not done in Phase C. The token in
+  a URL requires no-referrer/noindex and must stay out of logs; tokens are
+  valid indefinitely unless a future decision adds expiry. Changing the
+  currency later is a real migration (DEC-020).
+- **Status:** accepted
+
+## DEC-035: Webhook idempotency via a processed-event table claimed in the state-change transaction
+
+- **Date:** 2026-10-27
+- **Context:** Stripe delivers webhooks at least once, out of order, and
+  retries failures (UNCERTAIN: verify in Stripe docs). Decision 5 requires
+  processed event IDs in a table, with duplicates rejected before any state
+  change. `modules.md` places idempotency in Checkout's order-creation path.
+- **Chosen:** `stripe_events` with a unique `provider_event_id`, owned by
+  Payments as a payment record. The webhook handler verifies the signature
+  first (Payments, outside any transaction), then Checkout opens one
+  transaction that (1) inserts the event with `ON CONFLICT DO NOTHING`,
+  (2) returns 200 immediately if no row was inserted, (3) locks the order and
+  applies the transition. If the transaction rolls back, the claim rolls back
+  too, so Stripe's retry can genuinely reprocess. Unknown event types are
+  recorded and acknowledged. Transient failures return 5xx so Stripe retries;
+  invalid signatures return 400.
+- **Rejected alternatives:**
+  - In-memory or Redis dedupe — DEC-013 excludes Redis; memory dies with the
+    process and does not survive multiple instances.
+  - Relying only on status guards — handles duplicate transitions but cannot
+    distinguish a replay from a legitimate second event, leaves no audit
+    trail, and does not protect non-status side effects such as the
+    confirmation email.
+  - Marking the event processed before applying the change in a separate
+    transaction — a crash in between permanently loses the event.
+  - Applying the change first and recording afterwards — a crash or a retry
+    can duplicate side effects.
+  - Stripe event id as the table's UUID primary key — would be a second
+    documented exception to the UUID-PK convention; a unique external column
+    keeps the convention.
+- **Implications:** The Stripe event insert shares the transaction with
+  order/inventory work, so webhook transactions are short and contain no
+  network calls. `stripe_events` grows without cleanup (no cron). Dedupe is
+  per event id, not per order, so out-of-order events rely on the state
+  machine's guards. Payment capture after a cancellation is logged as a
+  reconciliation error rather than silently handled.
+- **Status:** accepted
+
+## DEC-036: Cart/checkout mutations through thin Route Handlers; reads through Server Components
+
+- **Date:** 2026-10-27
+- **Context:** DEC-008/DEC-027 make Route Handlers the backend API layer,
+  while DEC-030 keeps SSR reads out of HTTP. Decision 6 requires cart and
+  checkout mutations to be thin Route Handlers. The cart must work for
+  guests, so session-based protection cannot gate the whole surface.
+- **Chosen:** Mutations only: `POST /api/cart/items`, `PATCH` and `DELETE
+  /api/cart/items/[variantId]`, `POST /api/checkout`, and the public
+  `POST /api/webhooks/stripe` (signature-authenticated, not
+  session-authenticated). Cart pages, checkout pages, and order pages are
+  Server Components calling the Cart, Checkout, and Orders services directly.
+  No `GET /api/cart`, no cancel endpoint. Handlers authenticate nothing for
+  guest routes; they validate input, resolve the cart from the session or
+  cookie, and delegate. Ownership is enforced in services.
+- **Rejected alternatives:**
+  - A full REST cart API including `GET /api/cart` — a second read contract
+    with no client consumer (DEC-030).
+  - Server Actions for cart/checkout mutations — diverges from the documented
+    API layer and is harder to verify at the HTTP boundary; also awkward for
+    a guest cookie + JSON response flow.
+  - Protecting `/api/cart` and `/api/checkout` in middleware — guest
+    checkout is a hard requirement (PRD §3, §6); auth must not be the gate.
+  - A `POST /api/checkout/cancel` endpoint — cancellation is driven by the
+    Stripe expiry webhook; a GET return page must not mutate state. The
+    cancel page is informational.
+  - A public `GET /api/cart` used by a header badge — adds a client fetch and
+    a second price-total path for a cosmetic count. V1 links to the cart page
+    instead.
+- **Implications:** Client components call the routes with `fetch` and update
+  from the returned cart resource. The webhook route must read the raw
+  request body; `parseBody` must not touch it. Adding a client-side cart read
+  or a header badge later is additive. Route handlers are the only place that
+  set/clear the guest cookie.
+- **Status:** accepted
+
+## DEC-037: Re-checkout supersedes a pending order
+
+- **Date:** 2026-10-27
+- **Context:** A pending order holds reserved stock until its Stripe session
+  expires, and the one-pending-order-per-cart guard would block a customer
+  who leaves the Stripe page and retries.
+- **Chosen:** When `POST /api/checkout` finds a pending order for the cart,
+  Payments first expires the old Stripe session through the Stripe API; only
+  after Stripe confirms the session is expired does Checkout cancel the old
+  order, release its stock (guarded status transition, same rules as
+  DEC-032) and create the new order. If Stripe reports the session already
+  completed, or the expire call fails, return 409 "payment in progress" and
+  change nothing. If the pending order has no `payments.provider_session_id`,
+  let `SESSION_TTL` be the lifetime we pass to Stripe as the session expiry
+  (30 minutes; UNCERTAIN: verify in Stripe docs the minimum allowed
+  `expires_at`). If `now - orders.created_at < SESSION_TTL + 5 minutes`,
+  return 409 "payment in progress" and change nothing (a session may exist
+  whose id was not persisted). Otherwise any session for that order has
+  expired by Stripe's own clock, so Checkout cancels the old order and
+  releases its stock through the guarded status transition, then proceeds.
+  Age is measured with the database clock. `SESSION_TTL` is one constant in
+  the payments module configuration, never duplicated.
+  The order is Stripe first, local second, so a customer can
+  never pay for an order we already cancelled. The later
+  `checkout.session.expired` webhook is a no-op via the status guard.
+  UNCERTAIN: verify in Stripe docs that an open Checkout Session can be
+  expired via the API and what error is returned if it already completed.
+- **Rejected alternatives:**
+  - Reusing the existing session URL — the cart may have changed, totals
+    would mismatch, and the URL would need storing.
+  - Waiting for expiry — the cart is locked for the session lifetime.
+  - Cancelling locally first — creates the pay-after-cancel case: money can
+    be captured for an order already cancelled.
+- **Implications:** Re-checkout costs one Stripe API round-trip before any
+  local change. A 409 leaves the old pending order and its reservation
+  untouched; the customer can retry after the webhook settles the payment.
+  The old order remains `cancelled` for audit. Orders stranded in the crash
+  window are reclaimed lazily only when the same cart checks out again; an
+  order whose customer never returns stays stranded until Phase D admin
+  cancellation (consistent with DEC-032). No schema change: `orders`,
+  `payments`, and `stripe_events` already carry what this needs.
+- **Status:** accepted
  

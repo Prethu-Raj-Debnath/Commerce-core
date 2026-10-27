@@ -1,9 +1,10 @@
-# Entity-Relationship Design — Catalog & Inventory (Phase A)
+# Entity-Relationship Design — Catalog, Inventory & Commerce (Phases A + C)
 
-Scope: Users, Categories, Products, Variants, Options, Images, Inventory —
-the Phase A foundation only. Cart, Checkout, Orders, Customers, and
-Addresses get their own ERD when Phase C begins; nothing here should be
-read as final for those.
+Scope: Users, Categories, Products, Variants, Options, Images, Inventory
+(Phase A), plus Carts, Orders, Payments, and webhook idempotency (Phase C,
+appended below). Customers and saved addresses remain out of scope and have
+no tables; Phase C orders link to `users.id`, not to a separate customers
+table.
 
 This document is the reviewed source of truth for `src/lib/db/schema.ts`.
 If code and this document disagree, this document wins until deliberately
@@ -334,3 +335,289 @@ catch this, but it's a cheap guarantee to have anyway.
 - **`variants.image_id` same-product enforcement** — currently
   application-level only, not a composite FK. Revisit if this ever
   produces a real bug rather than a theoretical one.
+
+---
+
+# Phase C — Commerce
+
+Phase C adds the cart, order, payment, and webhook-idempotency tables. No
+Phase A table is altered. The order state machine and the stock
+reserve/release rules are recorded in DEC-031…DEC-037; this section is the
+schema-level contract.
+
+Phase C enums:
+
+- `order_status` = (`pending`, `paid`, `cancelled`, `shipped`, `delivered`)
+- `payment_status` = (`pending`, `succeeded`, `failed`, `expired`)
+
+Phase C sequence (not a table):
+
+- `order_number_seq` — PostgreSQL sequence, `START WITH 1000`, used as the
+  default for `orders.order_number`. Gaps are expected (rolled-back or
+  compensated orders) and are not an error.
+
+---
+
+### `carts`
+
+One row per cart. A cart belongs to exactly one identity: a signed-in
+customer (`user_id`) or a guest (`token_hash`). Guest carts are DB-backed
+and identified by a random token in an httpOnly cookie; only the token's
+SHA-256 hash is stored.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid, pk | `defaultRandom()` |
+| user_id | uuid, FK → `users.id` | nullable, `ON DELETE CASCADE` — deleting an account removes its live cart; orders are history and are not cascaded |
+| token_hash | text | nullable — SHA-256 (hex) of the guest cart token; the raw token exists only in the httpOnly cookie |
+| created_at | timestamp (with time zone) | not null, default `now()` |
+| updated_at | timestamp (with time zone) | not null, default `now()` |
+
+**Unique:**
+- `token_hash` — guest cart lookup by hashed cookie value; `NULL`s are
+  distinct, so customer carts do not collide.
+- `user_id` — one live cart per customer; `NULL`s are distinct, so guest
+  carts do not collide.
+
+**CHECK:** `num_nonnulls(user_id, token_hash) = 1` — a cart is exactly one
+of customer-owned or guest-token-owned, never both and never neither.
+
+**App-level rules a schema cannot express:**
+- The cookie holds a 32-byte random token (base64url); `token_hash` is its
+  SHA-256 digest. Cookie attributes: `httpOnly`, `sameSite=lax`, `secure` in
+  production, `path=/`, 30-day `maxAge`. ASSUMPTION: Node runtime, so
+  `node:crypto` is available for `randomBytes`/`createHash`.
+- Merge on sign-in is lazy, not an auth hook: any cart operation that has
+  both a session and a guest cookie resolves the merge before proceeding
+  (DEC-033). If the customer has no cart, the guest cart is adopted
+  (`user_id` set, `token_hash` cleared). If both exist, items are summed per
+  variant into the customer cart, then the guest cart is deleted. Two carts
+  are locked in ascending `id` order during the merge.
+- A stale guest cookie whose cart was merged/deleted is harmless: it
+  resolves to no cart, and a signed-in request never creates a guest cart.
+- Empty carts are legal. No automatic cart expiry/cleanup in V1 (no cron);
+  abandoned guest carts accumulate.
+
+---
+
+### `cart_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| cart_id | uuid, FK → `carts.id` | not null, `ON DELETE CASCADE` — a line is meaningless without its cart |
+| variant_id | uuid, FK → `variants.id` | not null, `ON DELETE CASCADE` — a cart line is not history; if a never-ordered variant is hard-deleted, its cart lines go with it |
+| quantity | integer | not null, **CHECK `quantity > 0`** and **CHECK `quantity <= 999`** |
+| created_at | timestamp (with time zone) | not null, default `now()` |
+| updated_at | timestamp (with time zone) | not null, default `now()` |
+
+**Primary key:** (`cart_id`, `variant_id`) — one line per variant per cart,
+so quantity is an absolute value and duplicate lines are impossible; the PK
+also serves every cart read (`WHERE cart_id = ?`).
+
+**Index:** `variant_id` — backs the FK's `CASCADE` check when a variant is
+hard-deleted; no normal read path starts from a variant.
+
+**App-level rules a schema cannot express:**
+- **No price column, ever.** Cart totals are computed live from
+  `variants.price` at read time (DEC-033). A price snapshot here is the
+  stale-price bug class DEC-033 exists to prevent.
+- Quantity is an implementation guard only (≤999); the real availability
+  check is at checkout. `modules.md` explicitly keeps Inventory validation
+  out of add-to-cart.
+- **A cart holds at most 50 distinct lines.** Cart rejects an add that
+  would create the 51st line. The schema can enforce per-line quantity but
+  not a line count; this is the app-level guard.
+- A line may reference a variant that has since become non-purchasable
+  (unpublished, disabled, soft-deleted product, or out of stock). Such lines
+  are rendered as unavailable; checkout rejects them. Add-to-cart itself
+  rejects a variant that is not currently purchasable (a Catalog read, not
+  an Inventory check).
+- Adding to an existing line increments quantity (upsert); `PATCH` sets an
+  absolute value; `DELETE` removes the line.
+
+---
+
+### `orders`
+
+Immutable snapshot of a purchase attempt and its outcome.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid, pk | `defaultRandom()` |
+| order_number | integer | not null, **unique**, default `nextval('order_number_seq')` — human-readable, displayed as `ORD-1001`. The sequence must be declared with Drizzle's `pgSequence` so the migration creates it; check the generated SQL. |
+| user_id | uuid, FK → `users.id` | nullable, `ON DELETE SET NULL` — null for guest orders, and also becomes null if a customer later deletes their account; order history must survive account deletion |
+| email | text | not null — snapshot of the address used for this order (lowercased/trimmed at creation, app-level) |
+| status | enum(`pending`, `paid`, `cancelled`, `shipped`, `delivered`) | not null, default `pending` |
+| subtotal | integer | not null, minor units, **CHECK `subtotal >= 0`** |
+| shipping_total | integer | not null, minor units, **CHECK `shipping_total >= 0`** |
+| total | integer | not null, minor units, **CHECK `total = subtotal + shipping_total`** |
+| shipping_name | text | not null — recipient name snapshot |
+| shipping_line1 | text | not null |
+| shipping_line2 | text | nullable |
+| shipping_city | text | not null |
+| shipping_region | text | nullable — state/province/region; not every country has one |
+| shipping_postal_code | text | not null |
+| shipping_country | text | not null — ISO 3166-1 alpha-2, validated in the app; no DB check so a future format change is not a migration |
+| access_token | text | nullable, **unique** — guest order-view token; 32 random bytes, base64url |
+| cart_id | uuid, FK → `carts.id` | nullable, `ON DELETE SET NULL` — operational reference used to clear purchased lines on payment; not part of the customer-visible snapshot |
+| paid_at | timestamp (with time zone) | nullable — set exactly on `pending → paid` |
+| created_at | timestamp (with time zone) | not null, default `now()` |
+| updated_at | timestamp (with time zone) | not null, default `now()` |
+
+**Indexes:**
+- unique on `order_number` — support/customer lookup by the human-readable
+  number.
+- unique on `access_token` — guest order page lookup; `NULL`s are distinct,
+  so customer orders do not collide.
+- (`user_id`, `created_at` DESC) — customer order-history listing, newest
+  first, without sorting every order.
+- `cart_id` — backs the FK's `SET NULL` maintenance and the lookup for an
+  existing pending order on a cart; a re-checkout supersedes that order only
+  after Stripe confirms its session is expired (DEC-037).
+
+No index on `status` in Phase C: no query filters by it yet. Phase D admin
+filtering can add one then.
+
+**App-level rules a schema cannot express:**
+- Totals are computed from live variant prices at creation time, then
+  frozen. `subtotal` must equal
+  `SUM(order_items.unit_price * order_items.quantity)`; `total = subtotal +
+  shipping_total` is the only part a CHECK can enforce.
+- Currency is the site-wide config value (DEC-020); there is deliberately
+  no currency column.
+- **Guest orders must be created with an `access_token`; customer orders
+  normally have `NULL`.** This is *not* a CHECK constraint because
+  `ON DELETE SET NULL` on `user_id` would then make a customer-account
+  deletion fail. A CHECK such as `user_id IS NOT NULL OR access_token IS
+  NOT NULL` would be re-evaluated when the FK nulls `user_id` and would
+  abort the account deletion. Enforced at creation instead.
+- `access_token` is valid indefinitely in V1. It is a URL credential; the
+  order page must send `Referrer-Policy: no-referrer` and
+  `robots: noindex`, and the token must never be logged or put in
+  analytics. A stolen token grants read access to exactly one order.
+- `paid`, `shipped`, and `delivered` orders are immutable to customers and
+  to the order service — the only mutations are the status transitions, the
+  payment record, and `paid_at`. "Completed orders become immutable"
+  (PRD §6) is an app-level rule, not a DB trigger.
+- Shipping fields are a snapshot. They are never re-read from a customer
+  profile (saved addresses are out of scope for Phase C).
+  `shipping_region` is nullable because "required region" is
+  country-dependent and tax is out of scope; the checkout form may require
+  it for the countries it supports.
+- **The checkout success page must treat a still-`pending` order as
+  "confirming payment", never as success.** Only `paid` (or later) renders
+  as a successful purchase; the webhook, not the redirect, is the source of
+  truth.
+- The order-number sequence is not reset by `TRUNCATE … RESTART IDENTITY`;
+  tests must assert format/uniqueness, not exact values, or
+  `resetDatabase()` must `setval` it. ASSUMPTION: the storefront displays
+  `ORD-{order_number}`; the number is not a secret.
+
+---
+
+### `order_items`
+
+Immutable line-item snapshot.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid, pk | `defaultRandom()` |
+| order_id | uuid, FK → `orders.id` | not null, `ON DELETE CASCADE` — a line item is meaningless without its order |
+| variant_id | uuid, FK → `variants.id` | not null, **`ON DELETE RESTRICT`** — DEC-018: order history must not be orphaned |
+| product_name | text | not null — snapshot |
+| variant_sku | text | not null — snapshot |
+| option_label | text | nullable — human-readable snapshot, e.g. `Size: M, Color: Blue`; `NULL` for an option-less product |
+| unit_price | integer | not null, minor units, **CHECK `unit_price >= 0`** |
+| quantity | integer | not null, **CHECK `quantity > 0`** |
+| created_at | timestamp (with time zone) | not null, default `now()` |
+
+**Unique:** (`order_id`, `variant_id`) — one line per variant per order,
+matching the cart's PK; also serves `WHERE order_id = ?` reads through its
+leading column.
+
+**Index:** `variant_id` — backs the `RESTRICT` check on variant deletion and
+supports "orders containing this variant" lookups without a sequential
+scan.
+
+No `updated_at`: the row is immutable by design — nothing about a purchased
+line may change.
+
+**App-level rules a schema cannot express:**
+- All display data is copied at creation. Order pages and emails never join
+  `variants` or `products` for name, SKU, option label, or price.
+  `variant_id` is retained only for linkage, RESTRICT protection, and
+  future admin/analytics work.
+- `option_label` is produced from Catalog's option data at creation and
+  frozen as a string. It is not a JSONB structure: V1 only needs a label,
+  and a structure would be a schema this project does not query.
+- The sum of lines equals `orders.subtotal` (app-level; cross-row
+  arithmetic cannot be a CHECK).
+
+---
+
+### `payments`
+
+Provider-facing record for one order's single payment attempt. Owned by
+Payments, written by Checkout inside its transaction.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid, pk | `defaultRandom()` |
+| order_id | uuid, FK → `orders.id` | not null, **unique**, `ON DELETE CASCADE` — one payment attempt per order; a retry creates a new order, not a second payment row |
+| status | enum(`pending`, `succeeded`, `failed`, `expired`) | not null, default `pending` |
+| amount | integer | not null, minor units, **CHECK `amount >= 0`** |
+| provider_session_id | text | nullable, **unique** — Stripe Checkout Session id (`cs_…`); null in the brief window before the session is created |
+| provider_payment_intent_id | text | nullable, **unique** — Stripe PaymentIntent id (`pi_…`), set on success |
+| created_at | timestamp (with time zone) | not null, default `now()` |
+| updated_at | timestamp (with time zone) | not null, default `now()` |
+
+**Indexes:**
+- unique on `order_id` — one attempt per order and direct lookup from an
+  order.
+- unique on `provider_session_id` — webhook/audit lookup by session id;
+  `NULL`s are distinct.
+- unique on `provider_payment_intent_id` — idempotent payment-intent
+  updates; `NULL`s are distinct.
+
+**App-level rules a schema cannot express:**
+- `amount` must equal `orders.total` at creation (cross-table rule; no
+  CHECK).
+- Status transitions: `pending → succeeded | failed | expired`; all three
+  terminal. A `succeeded` payment is never downgraded by a later event.
+- `provider_session_id` is written best-effort after the Stripe session is
+  created. A failure to persist it is not fatal: webhooks identify the order
+  from Stripe metadata (`orderId`), and the handler repairs the row (see
+  DEC-035).
+- Stripe SDK types and ids never reach the API layer or the storefront.
+- No currency column (DEC-020); the Stripe amount uses `siteConfig.currency`.
+
+---
+
+### `stripe_events`
+
+Processed-webhook ledger. Owned by Payments; claimed by Checkout inside the
+same transaction as the state change it guards.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid, pk | `defaultRandom()` — keeps the UUID-PK convention |
+| provider_event_id | text | not null, **unique** — Stripe event id (`evt_…`) |
+| type | text | not null — Stripe event type, for debugging |
+| processed_at | timestamp (with time zone) | not null, default `now()` |
+
+**Index:** unique on `provider_event_id` — the dedupe lookup, and the
+constraint that makes `INSERT … ON CONFLICT DO NOTHING` a race-free claim.
+`id` is the PK, not the external id, so the UUID convention is preserved
+while the external id remains the dedupe key.
+
+**App-level rules a schema cannot express:**
+- The row is inserted **in the same transaction** as the order, payment, and
+  inventory changes. Existence means "processed". If the transaction rolls
+  back, the row disappears and Stripe's retry legitimately reprocesses the
+  event.
+- Unknown/irrelevant event types are recorded and ignored (return 200).
+- Duplicates are rejected before any state change: the insert returns no
+  row, and the handler returns 200 without touching orders, payments, or
+  stock.
+- Rows are never deleted in V1 (no cleanup job — DEC-035). Volume is small
+  at SMB scale.

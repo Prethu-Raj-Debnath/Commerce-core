@@ -3,7 +3,7 @@
  *
  * Source of truth: `docs/architecture/erd.md` (reviewed). If this file and the
  * ERD ever disagree, the ERD wins until deliberately updated — per its own
- * header. Decisions referenced here live in `docs/decision.md`.
+ * header. Decisions referenced here live in `docs/decisions.md`.
  *
  * Conventions (from the ERD):
  * - UUID primary keys (exception: `better-auth` tables, see DEC-022)
