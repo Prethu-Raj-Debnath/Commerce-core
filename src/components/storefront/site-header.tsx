@@ -49,6 +49,12 @@ export async function SiteHeader() {
           <div className="w-full md:w-56">
             <SearchForm />
           </div>
+          <Link
+            href="/cart"
+            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Cart
+          </Link>
         </div>
       </div>
     </header>

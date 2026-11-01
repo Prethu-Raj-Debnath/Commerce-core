@@ -6,6 +6,7 @@ import { cache } from "react";
 
 import { NotFoundError } from "@/lib/api/errors";
 import { formatPrice } from "@/lib/utils";
+import { AddToCartForm } from "@/components/storefront/add-to-cart-form";
 import { ProductJsonLd } from "@/components/storefront/product-json-ld";
 import { getStorefrontProduct } from "@/modules/catalog/services/storefront-service";
 import type { StorefrontVariant } from "@/modules/catalog/services/storefront-service";
@@ -96,6 +97,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
       ? formatPrice(prices[0])
       : `From ${formatPrice(Math.min(...prices))}`;
 
+  // Add-to-cart offers only variants B1 already reports as in stock, reusing
+  // this page's existing label formatter rather than defining a second one.
+  const purchasableVariants = product.variants
+    .filter((variant) => variant.inStock)
+    .map((variant) => ({
+      id: variant.id,
+      label: variantLabel(variant, valueNames),
+    }));
+
   return (
     <article className="mx-auto w-full max-w-6xl space-y-10 px-4 py-10 sm:px-6">
       <ProductJsonLd product={product} />
@@ -147,6 +157,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
               </p>
             )}
           </div>
+
+          <section aria-label="Add to cart">
+            <AddToCartForm variants={purchasableVariants} />
+          </section>
 
           {product.description && (
             <p className="max-w-prose whitespace-pre-line leading-7 text-muted-foreground">
