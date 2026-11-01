@@ -48,6 +48,14 @@ const MAX_CART_LINES = 50;
 const MAX_LINE_QUANTITY = 999;
 const GUEST_TOKEN_HASH_PATTERN = /^[0-9a-f]{64}$/;
 
+/**
+ * Module-local retry signal: the customer cart appeared after the initial
+ * read, and locking it now would violate the ascending lock order. Thrown from
+ * inside the merge transaction; `mergeGuestCart` retries once so the new row
+ * is included in the initial read and locked in the correct order.
+ */
+class MergeRetrySignal extends Error {}
+
 export type CartIdentity = {
   userId: string | null;
   guestTokenHash: string | null;
@@ -503,10 +511,12 @@ export async function mergeGuestCart(
   try {
     await mergeGuestCartOnce(userId, guestTokenHash);
   } catch (error) {
-    // A concurrent add may create the customer cart between our first read and
-    // the adoption UPDATE, so the unique constraint can win the race. Retry
-    // once; the retry sees the customer cart and takes the normal merge path.
-    if (!isUniqueViolation(error)) {
+    // Two races retry once: a concurrent add may create the customer cart
+    // between our first read and the adoption UPDATE (unique violation), or
+    // the cart may appear while this transaction waits on the guest lock
+    // (MergeRetrySignal). The retry sees the customer cart in the initial read
+    // and locks both rows in ascending order. A second failure propagates.
+    if (!(error instanceof MergeRetrySignal) && !isUniqueViolation(error)) {
       throw error;
     }
     await mergeGuestCartOnce(userId, guestTokenHash);
@@ -558,9 +568,10 @@ async function mergeGuestCartOnce(
     }
 
     if (!lockIds.includes(customer.id)) {
-      // The customer cart appeared after the initial read; lock it before
-      // touching its lines.
-      await lockCartRow(tx, customer.id);
+      // The customer cart appeared after the initial read. Locking it here
+      // would take a lower id after the guest cart is already locked, so
+      // abort and let mergeGuestCart retry with a fresh initial read.
+      throw new MergeRetrySignal();
     }
 
     await mergeIntoCustomer(tx, customer.id, guest.id);
