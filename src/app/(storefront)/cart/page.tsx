@@ -98,6 +98,15 @@ export default async function CartPage() {
             <p className="text-sm text-muted-foreground">
               Shipping calculated at checkout.
             </p>
+            {cart.lines.every((line) => line.purchasable) ? (
+              <Link href="/checkout" className="underline hover:text-foreground">
+                Proceed to checkout
+              </Link>
+            ) : (
+              <p className="text-sm text-destructive">
+                Remove unavailable items to continue.
+              </p>
+            )}
           </div>
         </>
       )}
