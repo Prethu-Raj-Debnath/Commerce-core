@@ -233,6 +233,20 @@ export type CheckoutCartLine = {
   purchasable: boolean;
 };
 
+/**
+ * The cart id owned by an identity, or null. Read-only: no lock, no merge, no
+ * creation — used by the DEC-037 pre-T1 supersede lookup before any
+ * transaction opens.
+ */
+export async function findCartIdForIdentity(
+  executor: DbExecutor,
+  identity: CartIdentity,
+): Promise<string | null> {
+  const normalized = normalizeIdentity(identity);
+  const cart = await findCart(executor, normalized);
+  return cart?.id ?? null;
+}
+
 export type LockedCheckoutCart = {
   cartId: string;
   lines: CheckoutCartLine[];

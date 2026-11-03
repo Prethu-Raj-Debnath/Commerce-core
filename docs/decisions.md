@@ -857,7 +857,9 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   session to the card payment method. ASSUMPTION: card-only, so asynchronous
   payment states do not arise. UNCERTAIN: verify in Stripe docs the
   `expires_at` minimum (believed 30 minutes), metadata limits, and the exact
-  `payment_status` value.
+  `payment_status` value. Card-only is expressed with the SDK's
+  `allowed_payment_method_types: ["card"]` (the installed stripe SDK, v23, no
+  longer types `payment_method_types` on session creation).
 - **Rejected alternatives:**
   - Payment Element / Payment Intents with a custom card form — more client
     code, more of the payment UI and SCA handling on us, and no hosted

@@ -13,6 +13,7 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "INVARIANT_VIOLATION"
+  | "PAYMENT_PROVIDER_ERROR"
   | "INTERNAL";
 
 export class ApiError extends Error {
@@ -73,5 +74,16 @@ export class ConflictError extends ApiError {
 export class InvariantError extends ApiError {
   constructor(message = "Operation violates a business rule", details?: unknown) {
     super(422, "INVARIANT_VIOLATION", message, details);
+  }
+}
+
+/**
+ * The payment provider could not be reached or refused the request (DEC-002).
+ * The message is deliberately generic: provider messages, ids, keys, and
+ * request parameters must never reach a client or a log (DEC-031).
+ */
+export class PaymentProviderError extends ApiError {
+  constructor() {
+    super(502, "PAYMENT_PROVIDER_ERROR", "Payment provider error.");
   }
 }
