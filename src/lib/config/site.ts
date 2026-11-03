@@ -15,4 +15,11 @@ export const siteConfig = {
     code: "USD",
     locale: "en-US",
   },
+  /**
+   * V1 flat-rate shipping (DEC-012, DEC-031). This amount is a placeholder for
+   * the store owner to set; there is no free-shipping threshold in V1.
+   */
+  shipping: {
+    flatRateMinorUnits: 500,
+  },
 } as const;

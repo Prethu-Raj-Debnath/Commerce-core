@@ -9,6 +9,7 @@ import {
   variantOptionValues,
   variants,
 } from "@/lib/db/schema";
+import type { DbExecutor } from "@/lib/db/types";
 import type { CreateVariantInput, UpdateVariantInput } from "../validation";
 import {
   assertImageBelongsToProduct,
@@ -110,6 +111,7 @@ export async function createVariant(
  */
 export async function getVariantOptionLabels(
   variantIds: string[],
+  executor: DbExecutor = db,
 ): Promise<Map<string, string | null>> {
   const labels = new Map<string, string | null>();
   for (const variantId of variantIds) {
@@ -119,7 +121,7 @@ export async function getVariantOptionLabels(
     return labels;
   }
 
-  const rows = await db
+  const rows = await executor
     .select({
       variantId: variantOptionValues.variant_id,
       optionName: productOptions.name,

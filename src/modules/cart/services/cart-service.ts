@@ -224,6 +224,76 @@ async function lockCartByIdentity(
   return null;
 }
 
+export type CheckoutCartLine = {
+  variantId: string;
+  quantity: number;
+  productName: string;
+  sku: string;
+  unitPrice: number;
+  purchasable: boolean;
+};
+
+export type LockedCheckoutCart = {
+  cartId: string;
+  lines: CheckoutCartLine[];
+};
+
+/**
+ * Read-and-lock a cart for checkout (checkout-flow.md T1 step 2), on the
+ * caller's transaction. Locks the cart row FOR UPDATE so simultaneous
+ * checkouts from the same cart serialize, then reads live line data (prices
+ * are never stored on cart rows). Never writes and never merges — Checkout
+ * merges first because a merge must commit before T1 opens.
+ */
+export async function lockCartForCheckout(
+  executor: DbExecutor,
+  identity: CartIdentity,
+): Promise<LockedCheckoutCart | null> {
+  const normalized = normalizeIdentity(identity);
+  const cart = await lockCartByIdentity(executor, normalized);
+  if (!cart) {
+    return null;
+  }
+
+  const rows = await executor
+    .select({
+      variantId: cartItems.variant_id,
+      quantity: cartItems.quantity,
+      productName: products.name,
+      sku: variants.sku,
+      unitPrice: variants.price,
+    })
+    .from(cartItems)
+    .innerJoin(variants, eq(variants.id, cartItems.variant_id))
+    .innerJoin(products, eq(products.id, variants.product_id))
+    .where(eq(cartItems.cart_id, cart.id))
+    .orderBy(asc(cartItems.created_at), asc(cartItems.variant_id));
+
+  const variantIds = rows.map((row) => row.variantId);
+  const purchasableIds = new Set<string>();
+  if (variantIds.length > 0) {
+    // Reuse Catalog's single purchasability definition (DEC-015) rather than
+    // reimplementing the three-way check.
+    const purchasableRows = await executor
+      .select({ id: variants.id })
+      .from(variants)
+      .innerJoin(products, eq(products.id, variants.product_id))
+      .where(and(inArray(variants.id, variantIds), purchasableCondition()));
+
+    for (const row of purchasableRows) {
+      purchasableIds.add(row.id);
+    }
+  }
+
+  return {
+    cartId: cart.id,
+    lines: rows.map((row) => ({
+      ...row,
+      purchasable: purchasableIds.has(row.variantId),
+    })),
+  };
+}
+
 async function touchCart(executor: DbExecutor, cartId: string): Promise<void> {
   await executor
     .update(carts)
