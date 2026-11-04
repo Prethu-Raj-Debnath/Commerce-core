@@ -1,6 +1,9 @@
 import { handle } from "@/lib/api/handler";
 import { errorResponse, json } from "@/lib/api/responses";
-import { processPaymentEvent } from "@/modules/checkout/services/checkout-service";
+import {
+  notifyOrderPaid,
+  processPaymentEvent,
+} from "@/modules/checkout/services/checkout-service";
 import type { ProviderEvent } from "@/modules/payments/services/payment-service";
 import {
   verifyWebhookEvent,
@@ -35,7 +38,14 @@ export const POST = handle(async (request) => {
     throw error;
   }
 
-  await processPaymentEvent(event);
+  const result = await processPaymentEvent(event);
+
+  // Awaited on purpose: serverless platforms can freeze the process as soon
+  // as the response is sent. The email is best-effort and never changes the
+  // response — `notifyOrderPaid` does not throw (DEC-010).
+  if (result.outcome === "paid" && result.orderId !== null) {
+    await notifyOrderPaid(result.orderId);
+  }
 
   return json(
     { received: true },

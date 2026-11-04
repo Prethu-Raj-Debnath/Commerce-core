@@ -275,6 +275,57 @@ export type OrderViewer = {
   accessToken: string | null;
 };
 
+type OrderRow = typeof orders.$inferSelect;
+
+async function readOrderItems(
+  executor: DbExecutor,
+  orderId: string,
+): Promise<OrderViewItem[]> {
+  const rows = await executor
+    .select({
+      productName: orderItems.product_name,
+      sku: orderItems.variant_sku,
+      optionLabel: orderItems.option_label,
+      unitPrice: orderItems.unit_price,
+      quantity: orderItems.quantity,
+    })
+    .from(orderItems)
+    .where(eq(orderItems.order_id, orderId))
+    .orderBy(asc(orderItems.created_at), asc(orderItems.id));
+
+  return rows.map((row) => ({
+    ...row,
+    lineTotal: row.unitPrice * row.quantity,
+  }));
+}
+
+/**
+ * The single order → view mapping. Both the authorized viewer path and the
+ * internal confirmation read use it, so their snapshots can never drift.
+ */
+function toOrderView(order: OrderRow, items: OrderViewItem[]): OrderView {
+  return {
+    orderNumber: order.order_number,
+    status: order.status,
+    email: order.email,
+    createdAt: order.created_at,
+    paidAt: order.paid_at,
+    subtotal: order.subtotal,
+    shippingTotal: order.shipping_total,
+    total: order.total,
+    shipping: {
+      name: order.shipping_name,
+      line1: order.shipping_line1,
+      line2: order.shipping_line2,
+      city: order.shipping_city,
+      region: order.shipping_region,
+      postalCode: order.shipping_postal_code,
+      country: order.shipping_country,
+    },
+    items,
+  };
+}
+
 /**
  * Read one order for viewing, authorizing the viewer exactly as DEC-034
  * requires: the owner (`orders.user_id`) or a caller holding the order's
@@ -307,39 +358,40 @@ export async function getOrderForViewer(
     return null;
   }
 
-  const itemRows = await executor
-    .select({
-      productName: orderItems.product_name,
-      sku: orderItems.variant_sku,
-      optionLabel: orderItems.option_label,
-      unitPrice: orderItems.unit_price,
-      quantity: orderItems.quantity,
-    })
-    .from(orderItems)
-    .where(eq(orderItems.order_id, order.id))
-    .orderBy(asc(orderItems.created_at), asc(orderItems.id));
+  return toOrderView(order, await readOrderItems(executor, order.id));
+}
+
+export type OrderConfirmationSource = {
+  view: OrderView;
+  accessToken: string | null;
+  userId: string | null;
+};
+
+/**
+ * Internal read for the post-payment confirmation email (DEC-010).
+ *
+ * Deliberately performs NO authorization: it is read by the Stripe webhook,
+ * which has already authenticated the provider. Never call this from a route
+ * handler, page, or any other request-facing path — use `getOrderForViewer`
+ * there.
+ */
+export async function getOrderConfirmationData(
+  executor: DbExecutor,
+  orderId: string,
+): Promise<OrderConfirmationSource | null> {
+  const [order] = await executor
+    .select()
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+
+  if (!order) {
+    return null;
+  }
 
   return {
-    orderNumber: order.order_number,
-    status: order.status,
-    email: order.email,
-    createdAt: order.created_at,
-    paidAt: order.paid_at,
-    subtotal: order.subtotal,
-    shippingTotal: order.shipping_total,
-    total: order.total,
-    shipping: {
-      name: order.shipping_name,
-      line1: order.shipping_line1,
-      line2: order.shipping_line2,
-      city: order.shipping_city,
-      region: order.shipping_region,
-      postalCode: order.shipping_postal_code,
-      country: order.shipping_country,
-    },
-    items: itemRows.map((row) => ({
-      ...row,
-      lineTotal: row.unitPrice * row.quantity,
-    })),
+    view: toOrderView(order, await readOrderItems(executor, order.id)),
+    accessToken: order.access_token,
+    userId: order.user_id,
   };
 }

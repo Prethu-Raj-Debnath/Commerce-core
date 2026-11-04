@@ -22,10 +22,12 @@ import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
 import { orders } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
+import { formatPrice } from "@/lib/utils";
 import { getVariantOptionLabels } from "@/modules/catalog/services/variant-service";
 import * as cartService from "@/modules/cart/services/cart-service";
 import type { CartIdentity } from "@/modules/cart/services/cart-service";
 import { releaseStock, reserveStock } from "@/modules/inventory/service";
+import { sendOrderConfirmationEmail } from "@/modules/notifications/services/email-service";
 import { generateOrderAccessToken } from "@/modules/orders/access-token";
 import * as orderService from "@/modules/orders/services/order-service";
 import type { PendingOrderItem } from "@/modules/orders/services/order-service";
@@ -365,6 +367,53 @@ export async function processPaymentEvent(
       ? { outcome: "cancelled", orderId: event.orderId }
       : { outcome: "ignored", orderId: event.orderId };
   });
+}
+
+/**
+ * Send the confirmation email for an order that a payment event just paid
+ * (DEC-010). Called by the webhook AFTER `processPaymentEvent`'s transaction
+ * has committed.
+ *
+ * Never throws and never touches the order: a failed send leaves the payment
+ * and the `paid` status exactly as they were. Only a fixed message and an
+ * error name are logged — never the order number, email, token, or URL.
+ */
+export async function notifyOrderPaid(orderId: string): Promise<void> {
+  try {
+    const source = await orderService.getOrderConfirmationData(db, orderId);
+    if (source === null) {
+      return;
+    }
+
+    const { view, accessToken } = source;
+    const orderUrl =
+      accessToken === null
+        ? `${siteConfig.url}/orders/${view.orderNumber}`
+        : `${siteConfig.url}/orders/${view.orderNumber}?token=${accessToken}`;
+
+    await sendOrderConfirmationEmail({
+      orderNumber: view.orderNumber,
+      email: view.email,
+      createdAt: view.createdAt,
+      items: view.items.map((item) => ({
+        productName: item.productName,
+        optionLabel: item.optionLabel,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+      })),
+      subtotal: view.subtotal,
+      shippingTotal: view.shippingTotal,
+      total: view.total,
+      shipping: view.shipping,
+      orderUrl,
+      formatMoney: formatPrice,
+    });
+  } catch (error) {
+    console.error("Order confirmation email failed.", {
+      type: error instanceof Error ? error.name : typeof error,
+    });
+  }
 }
 
 export type CheckoutStartResult = {

@@ -2,6 +2,10 @@ import Stripe from "stripe";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/modules/notifications/services/email-service", () => ({
+  sendOrderConfirmationEmail: vi.fn(async () => ({ sent: false })),
+}));
+
 import { POST } from "@/app/api/webhooks/stripe/route";
 import { db } from "@/lib/db/client";
 import {
