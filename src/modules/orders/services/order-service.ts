@@ -5,10 +5,11 @@
  * complete snapshot. This service stores exactly what it is given and never
  * reads prices or display data from anywhere else.
  */
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 import { orderItems, orders } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
+import { accessTokensMatch } from "../access-token";
 
 export type ShippingSnapshot = {
   name: string;
@@ -228,4 +229,117 @@ export async function getOrderStatus(
     .limit(1);
 
   return row?.status ?? null;
+}
+
+export type OrderViewStatus = (typeof orders.$inferSelect)["status"];
+
+export type OrderViewItem = {
+  productName: string;
+  sku: string;
+  optionLabel: string | null;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+};
+
+export type OrderViewShipping = {
+  name: string;
+  line1: string;
+  line2: string | null;
+  city: string;
+  region: string | null;
+  postalCode: string;
+  country: string;
+};
+
+/**
+ * Customer-facing order snapshot (DEC-034). Deliberately contains no row ids,
+ * `user_id`, `cart_id`, access token, or payment/provider fields.
+ */
+export type OrderView = {
+  orderNumber: number;
+  status: OrderViewStatus;
+  email: string;
+  createdAt: Date;
+  paidAt: Date | null;
+  subtotal: number;
+  shippingTotal: number;
+  total: number;
+  shipping: OrderViewShipping;
+  items: OrderViewItem[];
+};
+
+export type OrderViewer = {
+  orderNumber: number;
+  userId: string | null;
+  accessToken: string | null;
+};
+
+/**
+ * Read one order for viewing, authorizing the viewer exactly as DEC-034
+ * requires: the owner (`orders.user_id`) or a caller holding the order's
+ * access token. A customer order stores a `NULL` access token, so a supplied
+ * token can never open it. "Not found" and "not allowed" are both `null` —
+ * callers cannot distinguish them.
+ *
+ * Display data comes only from the immutable `order_items` snapshot; no
+ * variant or product join and no price recomputation ever happens here.
+ */
+export async function getOrderForViewer(
+  executor: DbExecutor,
+  viewer: OrderViewer,
+): Promise<OrderView | null> {
+  const [order] = await executor
+    .select()
+    .from(orders)
+    .where(eq(orders.order_number, viewer.orderNumber))
+    .limit(1);
+
+  if (!order) {
+    return null;
+  }
+
+  const authorized =
+    (viewer.userId !== null && order.user_id === viewer.userId) ||
+    accessTokensMatch(order.access_token, viewer.accessToken);
+
+  if (!authorized) {
+    return null;
+  }
+
+  const itemRows = await executor
+    .select({
+      productName: orderItems.product_name,
+      sku: orderItems.variant_sku,
+      optionLabel: orderItems.option_label,
+      unitPrice: orderItems.unit_price,
+      quantity: orderItems.quantity,
+    })
+    .from(orderItems)
+    .where(eq(orderItems.order_id, order.id))
+    .orderBy(asc(orderItems.created_at), asc(orderItems.id));
+
+  return {
+    orderNumber: order.order_number,
+    status: order.status,
+    email: order.email,
+    createdAt: order.created_at,
+    paidAt: order.paid_at,
+    subtotal: order.subtotal,
+    shippingTotal: order.shipping_total,
+    total: order.total,
+    shipping: {
+      name: order.shipping_name,
+      line1: order.shipping_line1,
+      line2: order.shipping_line2,
+      city: order.shipping_city,
+      region: order.shipping_region,
+      postalCode: order.shipping_postal_code,
+      country: order.shipping_country,
+    },
+    items: itemRows.map((row) => ({
+      ...row,
+      lineTotal: row.unitPrice * row.quantity,
+    })),
+  };
 }
