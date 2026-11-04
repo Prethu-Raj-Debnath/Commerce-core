@@ -2,15 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 /**
- * Middleware — Phase A scope only.
+ * Proxy — Phase A scope only.
  *
  * Current responsibility: protect /admin/* routes.
  * Everything else is public — storefront, API, auth routes pass through
  * untouched. Guest access is a PRD requirement (guest browsing, guest
- * checkout); middleware must never block it.
+ * checkout); the proxy must never block it.
  *
  * Role enforcement (customer vs admin) happens inside the admin route
- * handlers themselves — middleware only checks that a session exists.
+ * handlers themselves — the proxy only checks that a session exists.
  * A logged-in customer hitting /admin gets a 401 from the handler, not
  * a redirect loop from here.
  *
@@ -22,7 +22,7 @@ import { getSessionCookie } from "better-auth/cookies";
 
 const ADMIN_PREFIX = "/admin";
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Admin route protection

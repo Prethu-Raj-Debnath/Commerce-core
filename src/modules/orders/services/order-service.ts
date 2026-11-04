@@ -5,7 +5,7 @@
  * complete snapshot. This service stores exactly what it is given and never
  * reads prices or display data from anywhere else.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { orderItems, orders } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
@@ -359,6 +359,69 @@ export async function getOrderForViewer(
   }
 
   return toOrderView(order, await readOrderItems(executor, order.id));
+}
+
+export type OrderSummary = {
+  orderNumber: number;
+  status: OrderViewStatus;
+  createdAt: Date;
+  total: number;
+  itemCount: number;
+};
+
+/** Purchases only: pending and cancelled rows are payment attempts (DEC-034). */
+const ORDER_HISTORY_STATUSES = ["paid", "shipped", "delivered"] as const;
+
+const ORDER_HISTORY_DEFAULT_LIMIT = 50;
+const ORDER_HISTORY_MIN_LIMIT = 1;
+const ORDER_HISTORY_MAX_LIMIT = 100;
+
+/**
+ * A customer's purchase history, newest first (DEC-034).
+ *
+ * Only `paid`, `shipped`, and `delivered` orders are purchases; `pending` and
+ * `cancelled` rows never appear. Line counts are aggregated in the same
+ * statement as the listing, so the page issues no per-order follow-up query.
+ * The projection carries no ids, tokens, email, or address.
+ *
+ * `limit` is clamped to 1..100. Ties on `created_at` are broken by the
+ * descending order number so the list is deterministic.
+ */
+export async function listOrdersForUser(
+  executor: DbExecutor,
+  userId: string,
+  limit: number = ORDER_HISTORY_DEFAULT_LIMIT,
+): Promise<OrderSummary[]> {
+  const boundedLimit = Math.min(
+    ORDER_HISTORY_MAX_LIMIT,
+    Math.max(ORDER_HISTORY_MIN_LIMIT, Math.trunc(limit)),
+  );
+
+  return executor
+    .select({
+      orderNumber: orders.order_number,
+      status: orders.status,
+      createdAt: orders.created_at,
+      total: orders.total,
+      itemCount: sql<number>`coalesce(sum(${orderItems.quantity}), 0)::int`,
+    })
+    .from(orders)
+    .leftJoin(orderItems, eq(orderItems.order_id, orders.id))
+    .where(
+      and(
+        eq(orders.user_id, userId),
+        inArray(orders.status, [...ORDER_HISTORY_STATUSES]),
+      ),
+    )
+    .groupBy(
+      orders.id,
+      orders.order_number,
+      orders.status,
+      orders.created_at,
+      orders.total,
+    )
+    .orderBy(desc(orders.created_at), desc(orders.order_number))
+    .limit(boundedLimit);
 }
 
 export type OrderConfirmationSource = {
