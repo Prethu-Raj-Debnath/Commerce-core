@@ -578,6 +578,34 @@ export async function removeItem(
 }
 
 /**
+ * Delete the cart lines that a paid order purchased (checkout-flow.md
+ * `pending → paid`). Runs inside Checkout's webhook transaction and deletes
+ * only the ordered `variant_id`s; lines added after checkout survive.
+ *
+ * Deliberately does not lock, touch, or update the `carts` row: the webhook
+ * lock order is orders → cart_items, and a cart-row lock here would invert the
+ * documented order. An empty variant list is a no-op.
+ */
+export async function removePurchasedLines(
+  executor: DbExecutor,
+  cartId: string,
+  variantIds: string[],
+): Promise<void> {
+  if (variantIds.length === 0) {
+    return;
+  }
+
+  await executor
+    .delete(cartItems)
+    .where(
+      and(
+        eq(cartItems.cart_id, cartId),
+        inArray(cartItems.variant_id, variantIds),
+      ),
+    );
+}
+
+/**
  * Move a guest cart's lines into the customer's cart (DEC-033), inside one
  * transaction that locks both cart rows in ascending id order first (the
  * documented lock order) and re-reads them under the lock.

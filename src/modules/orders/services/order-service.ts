@@ -121,6 +121,58 @@ export async function cancelPendingOrderRow(
   return rows.length > 0;
 }
 
+export type LockedOrder = {
+  id: string;
+  status: string;
+  total: number;
+  cartId: string | null;
+};
+
+/**
+ * Lock an order row (`SELECT … FOR UPDATE`) for a webhook transition
+ * (checkout-flow.md T3). Returns null when the id matches no order. The lock
+ * serializes competing paid/cancelled handlers for the same order.
+ */
+export async function lockOrder(
+  executor: DbExecutor,
+  orderId: string,
+): Promise<LockedOrder | null> {
+  const [row] = await executor
+    .select({
+      id: orders.id,
+      status: orders.status,
+      total: orders.total,
+      cartId: orders.cart_id,
+    })
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .for("update")
+    .limit(1);
+
+  return row ?? null;
+}
+
+/**
+ * Apply the guarded `pending → paid` transition. Returns true only when this
+ * call performed it; `paid_at` is set at the same moment.
+ */
+export async function markOrderPaid(
+  executor: DbExecutor,
+  orderId: string,
+): Promise<boolean> {
+  const rows = await executor
+    .update(orders)
+    .set({
+      status: "paid",
+      paid_at: sql`now()`,
+      updated_at: new Date(),
+    })
+    .where(and(eq(orders.id, orderId), eq(orders.status, "pending")))
+    .returning({ id: orders.id });
+
+  return rows.length > 0;
+}
+
 /**
  * The variant quantities held by an order's snapshot, for reservation
  * release. Read-only; the caller owns the transaction.

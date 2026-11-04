@@ -21,6 +21,7 @@ import {
 import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
 import { orders } from "@/lib/db/schema";
+import type { DbExecutor } from "@/lib/db/types";
 import { getVariantOptionLabels } from "@/modules/catalog/services/variant-service";
 import * as cartService from "@/modules/cart/services/cart-service";
 import type { CartIdentity } from "@/modules/cart/services/cart-service";
@@ -31,7 +32,10 @@ import type { PendingOrderItem } from "@/modules/orders/services/order-service";
 import { CHECKOUT_SESSION_TTL_MINUTES } from "@/modules/payments/config";
 import * as paymentRecordService from "@/modules/payments/services/payment-record-service";
 import * as paymentService from "@/modules/payments/services/payment-service";
-import type { CreatedCheckoutSession } from "@/modules/payments/services/payment-service";
+import type {
+  CreatedCheckoutSession,
+  ProviderEvent,
+} from "@/modules/payments/services/payment-service";
 import { checkoutInputSchema, type CheckoutInput } from "../validation";
 
 export type PendingOrderResult = {
@@ -179,12 +183,11 @@ function errorType(error: unknown): string {
 }
 
 /**
- * T4 — cancel a pending order and release its reservation in one transaction.
+ * The `pending → cancelled` body, on a caller-owned transaction.
  *
- * This is the single cancellation path: it serves compensation now, and the
- * Stripe expiry/failure webhook and DEC-037 supersede later. Keeping one
- * function means the guarded transition and the stock release can never drift
- * apart between callers.
+ * This is the single cancellation implementation: it serves compensation, the
+ * Stripe expiry/failure webhook, and DEC-037 supersede, so the guarded
+ * transition and the stock release can never drift apart between callers.
  *
  * Lock order: the order row first (`cancelPendingOrderRow`), then inventory
  * rows via `releaseStock`, which sorts ascending by variant id. No path takes
@@ -193,21 +196,174 @@ function errorType(error: unknown): string {
  * Returns false when the guard lost (already cancelled/paid, or unknown), in
  * which case nothing — stock included — changes.
  */
+async function cancelPendingOrderInTransaction(
+  tx: DbExecutor,
+  orderId: string,
+  paymentStatus: "failed" | "expired",
+): Promise<boolean> {
+  const cancelled = await orderService.cancelPendingOrderRow(tx, orderId);
+  if (!cancelled) {
+    return false;
+  }
+
+  const items = await orderService.getOrderItemQuantities(tx, orderId);
+  await releaseStock(tx, items);
+  await paymentRecordService.setPaymentStatus(tx, orderId, paymentStatus);
+
+  return true;
+}
+
+/**
+ * T4 — cancel a pending order and release its reservation in one transaction.
+ * The transaction wrapper around `cancelPendingOrderInTransaction`.
+ */
 export async function cancelPendingOrder(
   orderId: string,
   paymentStatus: "failed" | "expired",
 ): Promise<boolean> {
+  return db.transaction((tx) =>
+    cancelPendingOrderInTransaction(tx, orderId, paymentStatus),
+  );
+}
+
+export type PaymentEventOutcome =
+  | "duplicate"
+  | "ignored"
+  | "paid"
+  | "cancelled";
+
+export type ProcessPaymentEventResult = {
+  outcome: PaymentEventOutcome;
+  orderId: string | null;
+};
+
+const ACTED_EVENT_TYPES = new Set<string>([
+  "checkout.session.completed",
+  "checkout.session.expired",
+  "checkout.session.async_payment_failed",
+]);
+
+/**
+ * T3 — apply a verified webhook event (checkout-flow.md).
+ *
+ * One transaction contains the event claim and every change it guards, so a
+ * rollback un-claims the event and the provider's retry reprocesses it. The
+ * order is: claim → lock the order → transition. Lock order matches
+ * checkout-flow.md: `stripe_events` insert, then the order row, then (cancel
+ * only) inventory rows via `releaseStock` in ascending variant-id order, then
+ * the cart-lines DELETE without a cart-row lock.
+ *
+ * Events for another project sharing the provider account arrive here, so an
+ * unknown order is ignored, never an error. No event id, order id, email,
+ * address, token, or payload is ever logged.
+ */
+export async function processPaymentEvent(
+  event: ProviderEvent,
+): Promise<ProcessPaymentEventResult> {
   return db.transaction(async (tx) => {
-    const cancelled = await orderService.cancelPendingOrderRow(tx, orderId);
-    if (!cancelled) {
-      return false;
+    const claimed = await paymentRecordService.claimProviderEvent(tx, {
+      eventId: event.id,
+      type: event.type,
+    });
+    if (!claimed) {
+      return { outcome: "duplicate", orderId: null };
     }
 
-    const items = await orderService.getOrderItemQuantities(tx, orderId);
-    await releaseStock(tx, items);
-    await paymentRecordService.setPaymentStatus(tx, orderId, paymentStatus);
+    if (!ACTED_EVENT_TYPES.has(event.type) || event.orderId === null) {
+      return { outcome: "ignored", orderId: event.orderId };
+    }
 
-    return true;
+    const order = await orderService.lockOrder(tx, event.orderId);
+    if (!order) {
+      console.warn("Ignoring webhook event for an unknown order.", {
+        type: event.type,
+      });
+      return { outcome: "ignored", orderId: event.orderId };
+    }
+
+    if (event.type === "checkout.session.completed") {
+      // Card-only V1: a completed session that is not paid cannot mark an
+      // order paid (declined/processing states are not acted on).
+      if (event.paymentStatus !== "paid") {
+        console.warn("Ignoring webhook event for an unpaid checkout session.", {
+          type: event.type,
+        });
+        return { outcome: "ignored", orderId: event.orderId };
+      }
+
+      // Duplicate delivery under a new event id: the state already won.
+      if (order.status === "paid") {
+        return { outcome: "ignored", orderId: event.orderId };
+      }
+
+      // Money captured after a release. No refund path in V1; leave the order
+      // cancelled and never re-reserve stock. Manual reconciliation only.
+      if (order.status === "cancelled") {
+        console.error(
+          "Reconciliation required: payment completed for a cancelled order.",
+          { type: event.type },
+        );
+        return { outcome: "ignored", orderId: event.orderId };
+      }
+
+      // paid is accepted only from pending (checkout-flow.md).
+      if (order.status !== "pending") {
+        return { outcome: "ignored", orderId: event.orderId };
+      }
+
+      const expectedCurrency = siteConfig.currency.code.toLowerCase();
+      if (
+        event.amountTotal !== order.total ||
+        event.currency !== expectedCurrency
+      ) {
+        console.error(
+          "Reconciliation required: payment amount mismatch.",
+          { type: event.type },
+        );
+        return { outcome: "ignored", orderId: event.orderId };
+      }
+
+      const markedPaid = await orderService.markOrderPaid(tx, event.orderId);
+      if (!markedPaid) {
+        return { outcome: "ignored", orderId: event.orderId };
+      }
+
+      await paymentRecordService.markPaymentSucceeded(tx, {
+        orderId: event.orderId,
+        paymentIntentId: event.paymentIntentId,
+        sessionId: event.sessionId,
+      });
+
+      // cart_id may have been nulled (guest cart merged/deleted between
+      // checkout and payment); clearing is then skipped (cosmetic).
+      if (order.cartId !== null) {
+        const items = await orderService.getOrderItemQuantities(
+          tx,
+          event.orderId,
+        );
+        await cartService.removePurchasedLines(
+          tx,
+          order.cartId,
+          items.map((item) => item.variantId),
+        );
+      }
+
+      // Stock was reserved at order creation and is never touched on payment.
+      return { outcome: "paid", orderId: event.orderId };
+    }
+
+    // checkout.session.expired / checkout.session.async_payment_failed
+    const paymentStatus =
+      event.type === "checkout.session.expired" ? "expired" : "failed";
+    const cancelled = await cancelPendingOrderInTransaction(
+      tx,
+      event.orderId,
+      paymentStatus,
+    );
+
+    return cancelled
+      ? { outcome: "cancelled", orderId: event.orderId }
+      : { outcome: "ignored", orderId: event.orderId };
   });
 }
 

@@ -33,6 +33,124 @@ export type CreatedCheckoutSession = {
   url: string;
 };
 
+/**
+ * Provider-neutral view of a webhook event (DEC-035). No Stripe type leaves
+ * this module; Checkout acts only on these fields.
+ */
+export type ProviderEvent = {
+  id: string;
+  type: string;
+  orderId: string | null;
+  sessionId: string | null;
+  paymentIntentId: string | null;
+  paymentStatus: string | null;
+  amountTotal: number | null;
+  currency: string | null;
+};
+
+/**
+ * A webhook body failed signature verification. Deliberately not an `ApiError`
+ * — the route maps it to a 400 itself — and it carries no details, so no part
+ * of the provider's verification error can leak into a response or a log.
+ */
+export class WebhookSignatureError extends Error {
+  constructor() {
+    super("Invalid webhook signature.");
+    this.name = "WebhookSignatureError";
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A value is trusted as an order id only when it has the UUID shape. */
+function asUuidOrNull(value: string | null | undefined): string | null {
+  return typeof value === "string" && UUID_PATTERN.test(value) ? value : null;
+}
+
+function readCheckoutSession(
+  event: Stripe.Event,
+): Stripe.Checkout.Session | null {
+  if (!event.type.startsWith("checkout.session.")) {
+    return null;
+  }
+
+  const object = event.data.object;
+  return object.object === "checkout.session" ? object : null;
+}
+
+function toProviderEvent(event: Stripe.Event): ProviderEvent {
+  const session = readCheckoutSession(event);
+
+  if (session === null) {
+    return {
+      id: event.id,
+      type: event.type,
+      orderId: null,
+      sessionId: null,
+      paymentIntentId: null,
+      paymentStatus: null,
+      amountTotal: null,
+      currency: null,
+    };
+  }
+
+  const paymentIntent = session.payment_intent;
+  const paymentIntentId =
+    typeof paymentIntent === "string"
+      ? paymentIntent
+      : (paymentIntent?.id ?? null);
+
+  return {
+    id: event.id,
+    type: event.type,
+    orderId:
+      asUuidOrNull(session.client_reference_id) ??
+      asUuidOrNull(session.metadata?.orderId),
+    sessionId: session.id,
+    paymentIntentId,
+    paymentStatus: session.payment_status,
+    amountTotal: session.amount_total,
+    currency:
+      session.currency === null ? null : session.currency.toLowerCase(),
+  };
+}
+
+/**
+ * Verify a raw webhook body against its `stripe-signature` header (DEC-035).
+ *
+ * The body must be the exact raw string received — verification is performed
+ * on those bytes, before any JSON parsing. `Stripe.webhooks` is a static
+ * helper that needs no API key, so verification depends only on
+ * `STRIPE_WEBHOOK_SECRET` (read at call time); a missing secret is a server
+ * misconfiguration and therefore a `PaymentProviderError`, never a signature
+ * error. Nothing here logs or echoes the body, header, secret, or ids.
+ */
+export function verifyWebhookEvent(
+  rawBody: string,
+  signatureHeader: string | null,
+): ProviderEvent {
+  if (signatureHeader === null || signatureHeader === "") {
+    throw new WebhookSignatureError();
+  }
+
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) {
+    throw new PaymentProviderError();
+  }
+
+  let event: Stripe.Event;
+  try {
+    event = Stripe.webhooks.constructEvent(rawBody, signatureHeader, secret);
+  } catch {
+    // The SDK's text is never surfaced; every verification failure is generic.
+    throw new WebhookSignatureError();
+  }
+
+  return toProviderEvent(event);
+}
+
 let stripeClient: Stripe | null = null;
 
 function getClient(): Stripe {
