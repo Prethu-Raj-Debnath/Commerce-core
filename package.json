@@ -14,6 +14,7 @@
     "db:studio": "dotenv -e .env.local -- drizzle-kit studio",
     "db:studio:test": "dotenv -e .env.local -- drizzle-kit studio --config=drizzle.test.config.ts",
     "db:seed": "dotenv -e .env.local -- tsx scripts/seed.ts",
+    "db:seed:demo": "dotenv -e .env.local -- tsx scripts/seed-demo.ts",
     "db:check-test": "dotenv -e .env.local -- tsx scripts/check-test-db.ts",
     "test": "vitest run",
     "test:watch": "vitest",
