@@ -40,9 +40,18 @@ function sendEmail(options: { to: string; subject: string; html: string }) {
     return;
   }
 
-  resend.emails.send({ from, ...options }).catch((err) => {
-    console.error("Failed to send email:", err);
-  });
+  resend.emails
+    .send({ from, ...options })
+    .then((result) => {
+      if (result.error !== null) {
+        console.error("Failed to send email:", { name: result.error.name });
+      }
+    })
+    .catch((err) => {
+      console.error("Failed to send email:", {
+        name: err instanceof Error ? err.name : typeof err,
+      });
+    });
 }
 
 export const auth = betterAuth({

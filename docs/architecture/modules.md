@@ -75,6 +75,8 @@ not itself call Catalog.
 
 Inventory also exposes transaction-aware `reserveStock`/`releaseStock` that Checkout calls inside its own transaction (DEC-032, `checkout-flow.md`).
 
+**Status in Phase C:** Inventory reservation (`reserveStock`/`releaseStock`) is implemented and used by Checkout.
+
 ---
 
 ## Cart
@@ -96,6 +98,8 @@ Inventory also exposes transaction-aware `reserveStock`/`releaseStock` that Chec
 **Note:** Cart intentionally does not hard-validate inventory — that
 enforcement belongs to Checkout, per the Business Rule that inventory is
 validated at checkout, not at add-to-cart.
+
+**Status in Phase C:** Implemented — guest and customer carts, line-item mutations, and live totals.
 
 ---
 
@@ -125,6 +129,8 @@ confirmation). *(Promotions, once built — see below.)*
 The order state machine, transaction boundaries, and lock ordering are documented in
 `docs/architecture/checkout-flow.md`.
 
+**Status in Phase C:** Implemented.
+
 ---
 
 ## Payments
@@ -142,6 +148,8 @@ processed Stripe event ledger (`stripe_events`) used for webhook idempotency (DE
 **Depends on:** Nothing — deliberately isolated so it's independently
 testable and so a second provider's cost is contained to this module (see
 DEC-002 implications). Only ever called by Checkout.
+
+**Status in Phase C:** Implemented.
 
 ---
 
@@ -162,6 +170,8 @@ Checkout (which has already validated everything against Cart, Inventory,
 Payments, and Customers before calling it), and read by Customers and
 Admin. It does not call out to any other module itself.
 
+**Status in Phase C:** Implemented.
+
 ---
 
 ## Customers
@@ -176,6 +186,8 @@ proves *who* someone is, not what they've bought or saved.
 **Owns:** Customer profiles, addresses
 
 **Depends on:** Authentication & Access
+
+**Status in Phase C:** Not implemented — customer profiles and saved addresses remain out of scope for this phase.
 
 ---
 
@@ -233,6 +245,8 @@ caller. Called by Checkout after order confirmation.
 dedicated service module (`emailService.ts`). Follows the same isolation
 pattern as Payments (DEC-002) — single provider, no abstraction layer.
 
+**Status in Phase C:** Implemented; the order confirmation email is sent after the paid transition commits.
+
 ---
 
 ## Cross-Cutting Concerns
@@ -264,10 +278,11 @@ decision, deferred until that phase.
   errors (e.g. Inventory's out-of-stock error); translating those into
   API-facing responses is a shared, cross-cutting concern.
 - **Idempotency** (Stripe webhook delivery, payment confirmation) is
-  enforced inside Checkout's order-creation transaction, but the
-  processed-event ledger (`stripe_events`) is owned by Payments and claimed
-  through its interface; duplicates are rejected before any state mutation
-  runs (DEC-035).
+  enforced by claiming the provider event id in the same transaction as the
+  order/payment/stock change (Checkout's webhook transaction, DEC-035), not in
+  order creation; the processed-event ledger (`stripe_events`) is owned by
+  Payments and claimed through its interface, so duplicates are rejected before
+  any state mutation runs.
 
 ---
 

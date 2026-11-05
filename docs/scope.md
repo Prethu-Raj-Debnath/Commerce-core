@@ -35,6 +35,8 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 
 ## Phase C — Commerce
 
+**Status:** implemented — cart, checkout, payment, order creation, confirmation email, and order history.
+
 * Shopping cart (guest + persistent for logged-in customers)
 * Checkout (with configurable flat-rate shipping — DEC-012)
 * Stripe integration — isolated in `paymentService.ts` (DEC-002). All Stripe SDK calls live there and nowhere else. This is separation of concerns, not a multi-provider abstraction — no provider interface, no pluggability layer, until a second provider is an actual requirement.

@@ -4,9 +4,9 @@ Commerce-Core is a production-oriented e-commerce foundation for small and
 medium-sized businesses. It is being built as a modular Next.js application
 with PostgreSQL as its single database.
 
-Phases A (Foundation) and B (Storefront) are implemented. The next phase is
-Phase C (Commerce). Product scope, architecture, and accepted decisions are
-documented in [`docs/`](docs/).
+Phases A (Foundation), B (Storefront), and C (Commerce) are implemented. The
+next phase is Phase D (Admin). Product scope, architecture, and accepted
+decisions are documented in [`docs/`](docs/).
 
 ## Local development
 
@@ -21,6 +21,26 @@ documented in [`docs/`](docs/).
 2. Run `pnpm install`.
 3. Run `pnpm dev`.
 4. Open [http://localhost:3000](http://localhost:3000).
+
+## Running payments locally
+
+Payments require these variables in `.env.local`:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `RESEND_API_KEY`
+- `EMAIL_FROM`
+
+Locally, `STRIPE_WEBHOOK_SECRET` comes from the Stripe CLI listener:
+
+```sh
+stripe listen --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_failed --forward-to localhost:3000/api/webhooks/stripe
+```
+
+Restart the server after editing `.env.local`.
+
+Resend's sandbox sender `onboarding@resend.dev` delivers only to the Resend
+account's own address.
 
 ## Commands
 

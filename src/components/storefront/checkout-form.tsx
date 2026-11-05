@@ -8,6 +8,10 @@ import { Input } from "@/components/ui/input";
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 const CONFLICT_ERROR =
   "A payment for your cart is already in progress. Please finish it, or wait a few minutes and try again.";
+const PAYMENT_IN_PROGRESS_ERROR =
+  "Your previous payment is still being confirmed. If you already paid, check your email or your orders; otherwise wait a few minutes and try again.";
+const CHECKOUT_IN_PROGRESS_ERROR =
+  "Another checkout for this cart is in progress. Please wait a moment and try again.";
 const BAD_REQUEST_ERROR = "Please check your details and try again.";
 const UNPROCESSABLE_FALLBACK =
   "Your cart can't be checked out. Review it and try again.";
@@ -48,6 +52,12 @@ function mapError(status: number, serverMessage: string | null): string {
     return BAD_REQUEST_ERROR;
   }
   if (status === 409) {
+    if (serverMessage === "Payment in progress.") {
+      return PAYMENT_IN_PROGRESS_ERROR;
+    }
+    if (serverMessage === "Checkout in progress.") {
+      return CHECKOUT_IN_PROGRESS_ERROR;
+    }
     return CONFLICT_ERROR;
   }
   if (status === 422) {

@@ -1125,4 +1125,46 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   cancellation (consistent with DEC-032). No schema change: `orders`,
   `payments`, and `stripe_events` already carry what this needs.
 - **Status:** accepted
+
+---
+
+## DEC-038: Webhook verifies amount and currency before marking an order paid
+
+- **Date:** 2026-11-05
+- **Context:** A completed Stripe session must correspond to the order we
+  created. A session can complete with an amount or currency that does not
+  match the order total we stored.
+- **Chosen:** `processPaymentEvent` marks an order paid only when the event's
+  `amount_total` equals `orders.total` and the lowercased event currency
+  equals the configured currency; a null amount or currency counts as a
+  mismatch. On a mismatch the order stays `pending`, stock stays reserved,
+  nothing is marked paid, and a fixed "Reconciliation required" message is
+  logged (no ids or payloads).
+- **Rejected alternatives:**
+  - Trusting the session blindly — a wrong amount would be marked paid.
+  - Marking paid and flagging for review — wrongly priced orders would ship.
+- **Implications:** Money may be captured for an order that stays pending. V1
+  has no alerting, so Phase D admin tooling must surface these cases; manual
+  resolution happens through the provider dashboard.
+- **Status:** accepted
+
+---
+
+## DEC-039: Order history lists purchases only, newest first, capped
+
+- **Date:** 2026-11-05
+- **Context:** The customer order-history page must show purchases, not every
+  row the order table holds.
+- **Chosen:** `listOrdersForUser` returns the paid, shipped and delivered
+  orders of the signed-in user, newest first, limit 50 (clamped 1..100), item
+  counts aggregated in the same query; pending and cancelled orders are
+  payment attempts and are never listed; guest orders are not linked to a
+  later account (DEC-034).
+- **Rejected alternatives:**
+  - Listing every status — shows abandoned payment attempts.
+  - Matching guest orders by email — identity-claim risk.
+  - Unbounded lists.
+- **Implications:** No pagination in V1; a customer with more than 50 orders
+  sees the newest 50.
+- **Status:** accepted
  

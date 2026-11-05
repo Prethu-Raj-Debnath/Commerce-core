@@ -3,7 +3,7 @@
 Operational contract for how an order moves from `pending` to a terminal state, where the
 transaction boundaries sit, and how concurrent checkout and payment events are ordered.
 The schema-level contract is `docs/architecture/erd.md` (Phase C). The decisions behind
-this flow are DEC-031…DEC-037.
+this flow are DEC-031…DEC-038.
 
 ## Stock invariant
 
@@ -30,7 +30,7 @@ redesign; Phase C creates no route that performs them.
 | From | To | Trigger | Actor | Stock action |
 |---|---|---|---|---|
 | — | `pending` | `POST /api/checkout` succeeds inside one DB transaction | Checkout | **Decrement** once, same transaction as the order insert |
-| `pending` | `paid` | `checkout.session.completed` with `payment_status = 'paid'` | Stripe webhook → Checkout | **Keep**; set `paid_at`, payment `succeeded`; clear purchased cart lines; send confirmation email after commit |
+| `pending` | `paid` | `checkout.session.completed` with `payment_status = 'paid'`, and amount/currency matching the order (DEC-038) | Stripe webhook → Checkout | **Keep**; set `paid_at`, payment `succeeded`; clear purchased cart lines; send confirmation email after commit |
 | `pending` | `cancelled` | `checkout.session.expired` | Stripe webhook → Checkout | **Release** once; payment `expired` |
 | `pending` | `cancelled` | `checkout.session.async_payment_failed` (defensive; card-only V1) | Stripe webhook → Checkout | **Release** once; payment `failed` |
 | `pending` | `cancelled` | Stripe session creation or session-id persistence fails | Checkout compensation | **Release** once; payment `failed` |
@@ -60,6 +60,11 @@ UNCERTAIN: verify in Stripe docs.
   has no refund path; this is a manual resolution case. This is expected to be impossible
   for card-only Checkout because Stripe does not expire a completed session — UNCERTAIN:
   verify in Stripe docs.
+- Before `markOrderPaid` runs, the event's `amount_total` must equal `orders.total` and
+  its lowercased currency must equal the configured currency; a null amount or currency
+  counts as a mismatch (DEC-038). On a mismatch nothing is marked paid: the order stays
+  `pending`, stock stays reserved, and a fixed "Reconciliation required" message is
+  logged with no ids or payloads.
 - Price is read live at creation and frozen in `order_items`; a status transition never
   recalculates totals (DEC-034).
 - On `pending → paid`, delete only the cart lines that were ordered, matched by
@@ -157,3 +162,9 @@ inventory in ascending id order.
 - Price change between cart render and checkout → checkout charges the live price; the
   Stripe page shows the final amount. No client-supplied price is ever trusted.
 - Stripe delivery, retry, and expiry behavior → UNCERTAIN: verify in Stripe docs.
+
+## Not implemented in V1
+
+- Refunds.
+- Admin cancellation of stranded pending orders.
+- Alerting for reconciliation cases.

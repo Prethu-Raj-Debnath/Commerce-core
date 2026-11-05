@@ -23,6 +23,8 @@
 - SEO: metadata generation, sitemap.xml, robots.txt, canonical URLs, basic JSON-LD for products (DEC-004)
 
 ## Phase C — Commerce
+
+**Status:** implemented — cart, checkout, payment, order creation, confirmation email, and order history.
 - Shopping cart (guest + persistent for logged-in customers)
 - Checkout (includes configurable flat-rate shipping — DEC-012)
 - Stripe integration — isolated in `paymentService.ts` (DEC-002)
