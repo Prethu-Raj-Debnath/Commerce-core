@@ -48,7 +48,7 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 
 * Dashboard overview (basic)
 * Product CRUD
-* Category and collection management
+* Category management (collections deferred to Enhancement Backlog — see DEC-040)
 * Inventory management
 * Order management
 * Customer list
@@ -61,6 +61,7 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 
 Postponed intentionally. Do not start until Phases A–D are deployed and working end-to-end.
 
+* Collections (curated cross-category product groupings)
 * Coupons and discounts (percentage, fixed amount, expiry, usage limits)
 * Wishlist
 * Basic analytics (totals: orders, revenue, products, customers — no charts, no dashboards)

@@ -35,6 +35,7 @@ redesign; Phase C creates no route that performs them.
 | `pending` | `cancelled` | `checkout.session.async_payment_failed` (defensive; card-only V1) | Stripe webhook → Checkout | **Release** once; payment `failed` |
 | `pending` | `cancelled` | Stripe session creation or session-id persistence fails | Checkout compensation | **Release** once; payment `failed` |
 | `pending` | `cancelled` | Re-checkout supersedes the pending order (DEC-037) | Checkout → Payments | **Release** once; payment `expired` |
+| `pending` | `cancelled` | Admin cancels pending order (Phase D — DEC-042) | Admin -> Checkout/Payments | **Release** once; payment expired |
 | `paid` | `shipped` | Admin action (Phase D) | Admin | Keep |
 | `shipped` | `delivered` | Admin action (Phase D) | Admin | Keep |
 | `paid` | `cancelled` | Not allowed in V1 — refunds are out of scope | — | Would require a Stripe refund and a stock decision; deliberately absent |
@@ -166,5 +167,4 @@ inventory in ascending id order.
 ## Not implemented in V1
 
 - Refunds.
-- Admin cancellation of stranded pending orders.
 - Alerting for reconciliation cases.

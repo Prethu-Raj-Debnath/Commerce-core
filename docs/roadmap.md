@@ -35,12 +35,13 @@
 ## Phase D — Admin
 - Dashboard overview (basic)
 - Product CRUD
-- Category and collection management
+- Category management (collections deferred to Enhancement Backlog)
 - Inventory management
 - Order management
 - Customer list
 
 ## Enhancement Backlog (post-Core Release)
+- Collections
 - Coupons and discounts
 - Wishlist
 - Basic analytics (orders, revenue, products, customers)

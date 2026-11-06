@@ -18,7 +18,7 @@ Version 1 focuses on delivering the core capabilities required to operate a real
 
 Version 1 should enable the following outcomes:
 
-* Allow store administrators to manage products, inventory, collections, orders, and promotions without developer assistance.
+* Allow store administrators to manage products, inventory, collections *(Enhancement Backlog — see scope.md)*, orders, and promotions without developer assistance.
 * Provide customers with a fast, intuitive, and SEO-friendly shopping experience.
 * Support the complete purchase lifecycle from product discovery to successful checkout.
 * Establish a modular, attribute-based product model that can be adapted across different client verticals without a schema rewrite.
@@ -35,7 +35,7 @@ Can:
 * Browse products
 * Search products
 * Filter products
-* View collections
+* View collections *(Enhancement Backlog — see scope.md)*
 * Add products to cart
 * Checkout without creating an account
 
@@ -63,7 +63,7 @@ Can:
 * Manage products
 * Manage product variants
 * Manage categories
-* Manage collections
+* Manage collections *(Enhancement Backlog — see scope.md)*
 * Manage inventory
 * Manage customers
 * Manage orders
@@ -92,7 +92,7 @@ Grouped by build phase. Phase definitions and sequencing rules live in `scope.md
 * Variant management
 * Product images
 * Categories
-* Collections
+* Collections *(Enhancement Backlog — see scope.md)*
 * Product status (Draft / Published)
 * Product visibility
 
@@ -108,7 +108,7 @@ Grouped by build phase. Phase definitions and sequencing rules live in `scope.md
 **Search & Discovery**
 * Product search (keyword)
 * Category browsing
-* Collection browsing
+* Collection browsing *(Enhancement Backlog — see scope.md)*
 * Basic filtering: category, price, availability
 * Basic sorting
 
@@ -152,7 +152,7 @@ Grouped by build phase. Phase definitions and sequencing rules live in `scope.md
 * Order management
 * Inventory management
 * Customer management
-* Collection management
+* Collection management *(Enhancement Backlog — see scope.md)*
 
 ---
 
@@ -264,7 +264,7 @@ Enhancement Backlog and Version 2 features must not be implemented ahead of the 
 Commerce-Core Version 1 is considered successful when:
 
 * The Core Release (Phases A–D in `scope.md`) is deployed and a real store could realistically operate on it after payment configuration.
-* Administrators can independently manage products, inventory, collections, and orders.
+* Administrators can independently manage products, inventory, collections *(Enhancement Backlog — see scope.md)*, and orders.
 * Customers can successfully browse, search, purchase, and track orders.
 * Core business workflows are documented and tested.
 * The attribute-based product model supports a second product vertical without a schema rewrite — a concrete, checkable test of the "reusable foundation" goal, not just an aspiration.
