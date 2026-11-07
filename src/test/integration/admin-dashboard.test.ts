@@ -1,0 +1,363 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
+}));
+
+vi.mock("@/lib/auth", () => ({
+  auth: { api: { getSession } },
+}));
+
+import AdminDashboardPage from "@/app/(admin)/admin/page";
+import { db } from "@/lib/db/client";
+import { inventory, orders, products, variants } from "@/lib/db/schema";
+import { formatPrice } from "@/lib/utils";
+import { getAdminDashboardMetrics } from "@/modules/admin/services/dashboard-service";
+import { resetDatabase } from "@/test/db";
+
+beforeEach(async () => {
+  getSession.mockReset();
+  getSession.mockResolvedValue(null);
+  await resetDatabase();
+});
+
+type OrderStatus = (typeof orders.$inferSelect)["status"];
+
+let sequence = 0;
+
+async function makeVariant(
+  options: {
+    quantity?: number;
+    lowStockThreshold?: number;
+    sku?: string;
+    productName?: string;
+  } = {},
+) {
+  const label = `dash${++sequence}`;
+  const [product] = await db
+    .insert(products)
+    .values({
+      name: options.productName ?? `Dashboard Product ${label}`,
+      slug: `dashboard-product-${label}`,
+      status: "published",
+    })
+    .returning();
+
+  const [variant] = await db
+    .insert(variants)
+    .values({
+      product_id: product.id,
+      sku: options.sku ?? `DASH-${label}`,
+      price: 1000,
+    })
+    .returning();
+
+  const [stock] = await db
+    .insert(inventory)
+    .values({
+      variant_id: variant.id,
+      quantity: options.quantity ?? 50,
+      low_stock_threshold: options.lowStockThreshold ?? 5,
+    })
+    .returning();
+
+  return { product, variant, stock };
+}
+
+async function insertOrder(
+  options: {
+    status: OrderStatus;
+    total?: number;
+    email?: string;
+    createdAt?: Date;
+  },
+) {
+  const label = `dash-order-${++sequence}`;
+  const total = options.total ?? 1000;
+
+  const [order] = await db
+    .insert(orders)
+    .values({
+      email: options.email ?? `${label}@example.com`,
+      status: options.status,
+      subtotal: total,
+      shipping_total: 0,
+      total,
+      shipping_name: "Dashboard Buyer",
+      shipping_line1: "1 Admin Street",
+      shipping_city: "London",
+      shipping_postal_code: "SW1A 1AA",
+      shipping_country: "GB",
+      ...(options.createdAt ? { created_at: options.createdAt } : {}),
+    })
+    .returning({
+      id: orders.id,
+      orderNumber: orders.order_number,
+      email: orders.email,
+      status: orders.status,
+      total: orders.total,
+      createdAt: orders.created_at,
+    });
+
+  return order;
+}
+
+function adminSession() {
+  return {
+    user: {
+      id: "usr_admin_1",
+      email: "admin@example.com",
+      name: "Admin User",
+      role: "admin",
+    },
+    session: { id: "sess_admin_1", userId: "usr_admin_1" },
+  };
+}
+
+function customerSession() {
+  return {
+    user: {
+      id: "usr_customer_1",
+      email: "customer@example.com",
+      name: "Customer User",
+      role: "customer",
+    },
+    session: { id: "sess_customer_1", userId: "usr_customer_1" },
+  };
+}
+
+/** redirect() rejects with a Next-managed digest containing NEXT_REDIRECT. */
+async function expectRedirect(
+  promise: Promise<unknown>,
+  destination: string,
+): Promise<void> {
+  const error = await promise.then(
+    () => null,
+    (thrown: unknown) => thrown,
+  );
+  expect(error).not.toBeNull();
+  const digest = String((error as { digest?: string }).digest ?? "");
+  expect(digest).toContain("NEXT_REDIRECT");
+  expect(digest).toContain(destination);
+}
+
+describe("getAdminDashboardMetrics — order aggregation", () => {
+  it("sums revenue for paid, shipped, and delivered orders only", async () => {
+    await insertOrder({ status: "pending", total: 1000 });
+    await insertOrder({ status: "pending", total: 900 });
+    await insertOrder({ status: "paid", total: 2500 });
+    await insertOrder({ status: "shipped", total: 3000 });
+    await insertOrder({ status: "delivered", total: 4000 });
+    await insertOrder({ status: "delivered", total: 1500 });
+    await insertOrder({ status: "cancelled", total: 500 });
+
+    const metrics = await getAdminDashboardMetrics(db);
+
+    expect(metrics.totalPaidRevenue).toBe(2500 + 3000 + 4000 + 1500);
+    expect(metrics.totalOrderCount).toBe(7);
+    expect(metrics.statusCounts).toEqual({
+      pending: 2,
+      paid: 1,
+      shipped: 1,
+      delivered: 2,
+      cancelled: 1,
+    });
+  });
+
+  it("returns zero metrics and empty lists for an empty store", async () => {
+    const metrics = await getAdminDashboardMetrics(db);
+
+    expect(metrics.totalPaidRevenue).toBe(0);
+    expect(metrics.totalOrderCount).toBe(0);
+    expect(metrics.statusCounts).toEqual({
+      pending: 0,
+      paid: 0,
+      shipped: 0,
+      delivered: 0,
+      cancelled: 0,
+    });
+    expect(metrics.lowStockVariants).toEqual([]);
+    expect(metrics.recentOrders).toEqual([]);
+  });
+});
+
+describe("getAdminDashboardMetrics — low-stock inventory", () => {
+  it("includes variants at or below the threshold and maps the joined fields", async () => {
+    const low = await makeVariant({
+      quantity: 3,
+      lowStockThreshold: 3,
+      sku: "LOW-SKU-1",
+      productName: "Low Stock Widget",
+    });
+    await makeVariant({
+      quantity: 4,
+      lowStockThreshold: 3,
+      sku: "HEALTHY-SKU-1",
+      productName: "Healthy Widget",
+    });
+
+    const metrics = await getAdminDashboardMetrics(db);
+
+    expect(metrics.lowStockVariants).toEqual([
+      {
+        variantId: low.variant.id,
+        sku: "LOW-SKU-1",
+        productName: "Low Stock Widget",
+        quantity: 3,
+        lowStockThreshold: 3,
+      },
+    ]);
+  });
+
+  it("orders by quantity ascending and caps the list at 10 variants", async () => {
+    for (let quantity = 1; quantity <= 12; quantity += 1) {
+      await makeVariant({
+        quantity,
+        lowStockThreshold: 12,
+        sku: `LOW-${String(quantity).padStart(2, "0")}`,
+        productName: `Low Stock Product ${quantity}`,
+      });
+    }
+
+    const metrics = await getAdminDashboardMetrics(db);
+
+    expect(metrics.lowStockVariants).toHaveLength(10);
+    expect(metrics.lowStockVariants.map((variant) => variant.quantity)).toEqual(
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    );
+  });
+});
+
+describe("getAdminDashboardMetrics — recent orders", () => {
+  it("returns the 10 newest orders with their display fields", async () => {
+    const created: Awaited<ReturnType<typeof insertOrder>>[] = [];
+    const base = new Date("2026-01-01T12:00:00.000Z");
+
+    for (let index = 0; index < 12; index += 1) {
+      created.push(
+        await insertOrder({
+          status: index % 2 === 0 ? "paid" : "pending",
+          total: 1000 + index,
+          email: `recent-${index}@example.com`,
+          createdAt: new Date(base.getTime() + index * 60_000),
+        }),
+      );
+    }
+
+    const metrics = await getAdminDashboardMetrics(db);
+    const expected = created.slice(-10).reverse();
+
+    expect(metrics.recentOrders).toHaveLength(10);
+    expect(metrics.recentOrders.map((order) => order.orderNumber)).toEqual(
+      expected.map((order) => order.orderNumber),
+    );
+
+    const newest = metrics.recentOrders[0];
+    expect(newest).toEqual({
+      orderNumber: expected[0].orderNumber,
+      email: expected[0].email,
+      status: expected[0].status,
+      total: expected[0].total,
+      createdAt: expected[0].createdAt,
+    });
+  });
+});
+
+describe("AdminDashboardPage — admin rendering", () => {
+  it("renders metric cards, low-stock inventory, and recent orders", async () => {
+    const paid = await insertOrder({
+      status: "paid",
+      total: 12500,
+      email: "buyer-paid@example.com",
+    });
+    await insertOrder({
+      status: "shipped",
+      total: 2500,
+      email: "buyer-shipped@example.com",
+    });
+    await insertOrder({
+      status: "pending",
+      total: 800,
+      email: "buyer-pending@example.com",
+    });
+
+    await makeVariant({
+      quantity: 2,
+      lowStockThreshold: 5,
+      sku: "LOW-SKU-1",
+      productName: "Low Stock Widget",
+    });
+    await makeVariant({
+      quantity: 40,
+      lowStockThreshold: 5,
+      sku: "HEALTHY-SKU-1",
+      productName: "Healthy Widget",
+    });
+
+    getSession.mockResolvedValue(adminSession());
+
+    const html = renderToStaticMarkup(await AdminDashboardPage());
+
+    expect(html).toContain("Admin Dashboard");
+    expect(html).toContain("Total Paid Revenue");
+    expect(html).toContain(formatPrice(12500 + 2500));
+    expect(html).toContain("Total Orders");
+    expect(html).toContain("Pending Orders");
+    expect(html).toContain("Paid / Awaiting Shipment");
+    expect(html).toContain("Shipped");
+    expect(html).toContain("Delivered");
+
+    expect(html).toContain("Low-Stock Inventory");
+    expect(html).toContain("LOW-SKU-1");
+    expect(html).toContain("Low Stock Widget");
+    expect(html).not.toContain("Healthy Widget");
+    expect(html).not.toContain("All stock levels are healthy.");
+
+    expect(html).toContain("Recent Orders");
+    expect(html).toContain(`#ORD-${paid.orderNumber}`);
+    expect(html).toContain("buyer-paid@example.com");
+    expect(html).toContain(formatPrice(12500));
+    expect(html).toContain('href="/admin/orders"');
+    expect(html).toContain('href="/admin/inventory"');
+  });
+
+  it("shows the healthy-stock and empty-orders messages when there is nothing to flag", async () => {
+    await makeVariant({
+      quantity: 40,
+      lowStockThreshold: 5,
+      sku: "HEALTHY-SKU-1",
+      productName: "Healthy Widget",
+    });
+
+    getSession.mockResolvedValue(adminSession());
+
+    const html = renderToStaticMarkup(await AdminDashboardPage());
+
+    expect(html).toContain("All stock levels are healthy.");
+    expect(html).toContain("No orders yet.");
+  });
+});
+
+describe("AdminDashboardPage — authorization", () => {
+  it("renders the 403 view and no metrics for authenticated non-admins", async () => {
+    getSession.mockResolvedValue(customerSession());
+
+    const html = renderToStaticMarkup(await AdminDashboardPage());
+
+    expect(html).toContain("403 — Access Denied");
+    expect(html).not.toContain("Total Paid Revenue");
+    expect(html).not.toContain("Recent Orders");
+  });
+
+  it("redirects unauthenticated visitors to sign-in with /admin as the return path", async () => {
+    getSession.mockResolvedValue(null);
+
+    await expectRedirect(
+      AdminDashboardPage(),
+      "/sign-in?callbackUrl=%2Fadmin",
+    );
+  });
+});
