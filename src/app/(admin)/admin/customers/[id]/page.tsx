@@ -108,7 +108,12 @@ function OrderHistory({
           {orders.map((order) => (
             <tr key={order.orderNumber}>
               <td className="px-4 py-3 font-medium tabular-nums text-foreground">
-                #ORD-{order.orderNumber}
+                <Link
+                  href={`/admin/orders/${order.orderNumber}`}
+                  className="underline-offset-4 hover:underline"
+                >
+                  #ORD-{order.orderNumber}
+                </Link>
               </td>
               <td className="px-4 py-3">
                 <StatusBadge status={order.status} />

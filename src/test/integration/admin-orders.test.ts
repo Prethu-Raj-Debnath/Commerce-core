@@ -2,7 +2,10 @@ import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+const { expireCheckoutSessionMock, getSession } = vi.hoisted(() => ({
+  expireCheckoutSessionMock: vi.fn(),
+  getSession: vi.fn(),
+}));
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
@@ -12,28 +15,54 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession } },
 }));
 
+vi.mock("@/modules/payments/services/payment-service", () => ({
+  expireCheckoutSession: expireCheckoutSessionMock,
+}));
+
 import AdminOrderDetailPage from "@/app/(admin)/admin/orders/[orderNumber]/page";
 import AdminOrdersPage from "@/app/(admin)/admin/orders/page";
+import { POST } from "@/app/api/admin/orders/[orderNumber]/cancel/route";
 import { PATCH } from "@/app/api/admin/orders/[orderNumber]/status/route";
 import {
   BadRequestError,
   ConflictError,
   InvariantError,
   NotFoundError,
+  PaymentProviderError,
 } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
 import { orderItems, orders, payments, products, variants } from "@/lib/db/schema";
 import { formatPrice } from "@/lib/utils";
 import {
+  cancelPendingOrderByAdmin,
   getAdminOrderDetail,
   listAdminOrders,
   transitionOrderStatus,
 } from "@/modules/admin/services/order-admin-service";
+import * as categoryService from "@/modules/catalog/services/category-service";
+import * as productService from "@/modules/catalog/services/product-service";
+import * as variantService from "@/modules/catalog/services/variant-service";
+import {
+  createPendingOrder,
+  cancelPendingOrder,
+} from "@/modules/checkout/services/checkout-service";
+import * as inventoryService from "@/modules/inventory/service";
+import { generateGuestToken } from "@/modules/cart/guest-token";
+import * as cartService from "@/modules/cart/services/cart-service";
+import type { CartIdentity } from "@/modules/cart/services/cart-service";
+import * as paymentRecordService from "@/modules/payments/services/payment-record-service";
+import type { CheckoutInput } from "@/modules/checkout/validation";
+import {
+  concurrently,
+  firstRejection,
+  fulfilledCount,
+} from "@/test/concurrency";
 import { resetDatabase } from "@/test/db";
 
 beforeEach(async () => {
   getSession.mockReset();
   getSession.mockResolvedValue(null);
+  expireCheckoutSessionMock.mockReset();
   await resetDatabase();
 });
 
@@ -154,6 +183,50 @@ async function makePayment(
   return payment;
 }
 
+function cancellationCheckoutInput(): CheckoutInput {
+  return {
+    email: "cancellation-buyer@example.com",
+    shipping: {
+      name: "Ada Lovelace",
+      line1: "1 Analytical Way",
+      line2: undefined,
+      city: "London",
+      region: undefined,
+      postalCode: "SW1A 1AA",
+      country: "GB",
+    },
+  };
+}
+
+async function makePendingOrderForCancellation(
+  stock = 10,
+  quantity = 2,
+) {
+  const label = `cancel${++sequence}`;
+  const category = await categoryService.createCategory({
+    name: `Cancellation ${label}`,
+    slug: `cancellation-${label}`,
+  });
+  const product = await productService.createProduct({
+    name: `Cancellation Product ${label}`,
+    slug: `cancellation-product-${label}`,
+    categoryIds: [category.id],
+  });
+  const variant = await variantService.createVariant(product.id, {
+    sku: `CANCELLATION-${label}`,
+    price: 500,
+  });
+  await productService.publishProduct(product.id);
+  await inventoryService.setQuantity(variant.id, stock);
+
+  const { tokenHash } = generateGuestToken();
+  const identity: CartIdentity = { userId: null, guestTokenHash: tokenHash };
+  await cartService.addItem(identity, { variantId: variant.id, quantity });
+
+  const order = await createPendingOrder(identity, cancellationCheckoutInput());
+  return { order, quantity, stock, variant };
+}
+
 async function transition(
   orderNumber: number,
   status: "shipped" | "delivered",
@@ -253,6 +326,24 @@ async function patchOrderStatus(
   return PATCH(patchRequest(body), {
     params: Promise.resolve({ orderNumber }),
   });
+}
+
+function cancelRequest(): Request {
+  return new Request("http://localhost/api/admin/orders/1000/cancel", {
+    method: "POST",
+  });
+}
+
+async function cancelOrder(orderNumber: string): Promise<Response> {
+  return POST(cancelRequest(), { params: Promise.resolve({ orderNumber }) });
+}
+
+async function readPaymentStatus(orderId: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ status: payments.status })
+    .from(payments)
+    .where(eq(payments.order_id, orderId));
+  return row?.status;
 }
 
 async function errorCode(response: Response): Promise<string | undefined> {
@@ -576,6 +667,171 @@ describe("PATCH /api/admin/orders/[orderNumber]/status", () => {
   });
 });
 
+describe("cancelPendingOrderByAdmin", () => {
+  it("expires a provider session, cancels the order, and restores reserved stock", async () => {
+    expireCheckoutSessionMock.mockResolvedValue("expired");
+    const { order, quantity, stock, variant } =
+      await makePendingOrderForCancellation();
+    await paymentRecordService.setProviderSessionId(
+      db,
+      order.orderId,
+      "cs_test_admin_cancel",
+    );
+
+    expect((await inventoryService.getStock(variant.id)).quantity).toBe(
+      stock - quantity,
+    );
+
+    await cancelPendingOrderByAdmin(order.orderNumber);
+
+    expect(expireCheckoutSessionMock).toHaveBeenCalledTimes(1);
+    expect(expireCheckoutSessionMock).toHaveBeenCalledWith(
+      "cs_test_admin_cancel",
+    );
+    expect(await readStatus(order.orderNumber)).toBe("cancelled");
+    expect(await readPaymentStatus(order.orderId)).toBe("expired");
+    expect((await inventoryService.getStock(variant.id)).quantity).toBe(stock);
+  });
+
+  it("cancels a null-session pending order immediately and restores stock", async () => {
+    const { order, quantity, stock, variant } =
+      await makePendingOrderForCancellation();
+
+    await cancelPendingOrderByAdmin(order.orderNumber);
+
+    expect(expireCheckoutSessionMock).not.toHaveBeenCalled();
+    expect(await readStatus(order.orderNumber)).toBe("cancelled");
+    expect(await readPaymentStatus(order.orderId)).toBe("expired");
+    expect((await inventoryService.getStock(variant.id)).quantity).toBe(
+      stock,
+    );
+    expect(quantity).toBeGreaterThan(0);
+  });
+
+  it("leaves local state untouched when Stripe reports the session completed", async () => {
+    expireCheckoutSessionMock.mockResolvedValue("completed");
+    const { order, quantity, stock, variant } =
+      await makePendingOrderForCancellation();
+    await paymentRecordService.setProviderSessionId(
+      db,
+      order.orderId,
+      "cs_test_completed",
+    );
+
+    await expect(
+      cancelPendingOrderByAdmin(order.orderNumber),
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(await readStatus(order.orderNumber)).toBe("pending");
+    expect(await readPaymentStatus(order.orderId)).toBe("pending");
+    expect((await inventoryService.getStock(variant.id)).quantity).toBe(
+      stock - quantity,
+    );
+  });
+
+  it("returns a provider error from the route without releasing stock", async () => {
+    expireCheckoutSessionMock.mockRejectedValue(new PaymentProviderError());
+    const { order, quantity, stock, variant } =
+      await makePendingOrderForCancellation();
+    await paymentRecordService.setProviderSessionId(
+      db,
+      order.orderId,
+      "cs_test_provider_failure",
+    );
+    getSession.mockResolvedValue(adminSession());
+
+    const response = await cancelOrder(String(order.orderNumber));
+
+    expect(response.status).toBe(502);
+    expect(await errorCode(response)).toBe("PAYMENT_PROVIDER_ERROR");
+    expect(await readStatus(order.orderNumber)).toBe("pending");
+    expect(await readPaymentStatus(order.orderId)).toBe("pending");
+    expect((await inventoryService.getStock(variant.id)).quantity).toBe(
+      stock - quantity,
+    );
+  });
+
+  it("rejects non-pending and cancelled orders without calling Stripe", async () => {
+    for (const status of ["paid", "shipped", "delivered"] as const) {
+      const { order, quantity, stock, variant } =
+        await makePendingOrderForCancellation();
+      await db
+        .update(orders)
+        .set({ status })
+        .where(eq(orders.id, order.orderId));
+
+      await expect(
+        cancelPendingOrderByAdmin(order.orderNumber),
+      ).rejects.toBeInstanceOf(InvariantError);
+      expect((await inventoryService.getStock(variant.id)).quantity).toBe(
+        stock - quantity,
+      );
+    }
+
+    const cancelled = await makePendingOrderForCancellation();
+    await cancelPendingOrder(cancelled.order.orderId, "expired");
+
+    await expect(
+      cancelPendingOrderByAdmin(cancelled.order.orderNumber),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(
+      (await inventoryService.getStock(cancelled.variant.id)).quantity,
+    ).toBe(cancelled.stock);
+    expect(expireCheckoutSessionMock).not.toHaveBeenCalled();
+  });
+
+  it("releases stock exactly once for simultaneous cancellations", async () => {
+    const { order, stock, variant } = await makePendingOrderForCancellation();
+
+    const results = await concurrently([
+      () => cancelPendingOrderByAdmin(order.orderNumber),
+      () => cancelPendingOrderByAdmin(order.orderNumber),
+    ]);
+
+    expect(fulfilledCount(results)).toBe(1);
+    expect(firstRejection(results)).toBeInstanceOf(ConflictError);
+    expect(await readStatus(order.orderNumber)).toBe("cancelled");
+    expect((await inventoryService.getStock(variant.id)).quantity).toBe(stock);
+  });
+});
+
+describe("POST /api/admin/orders/[orderNumber]/cancel", () => {
+  it("enforces admin access and validates the order number", async () => {
+    const { order } = await makePendingOrderForCancellation();
+
+    const unauthenticated = await cancelOrder(String(order.orderNumber));
+    expect(unauthenticated.status).toBe(401);
+    expect(await errorCode(unauthenticated)).toBe("UNAUTHORIZED");
+
+    getSession.mockResolvedValue(customerSession());
+    const forbidden = await cancelOrder(String(order.orderNumber));
+    expect(forbidden.status).toBe(403);
+    expect(await errorCode(forbidden)).toBe("FORBIDDEN");
+
+    getSession.mockResolvedValue(adminSession());
+    for (const invalid of ["abc", "1.5", "0", "-3"]) {
+      const response = await cancelOrder(invalid);
+      expect(response.status, invalid).toBe(400);
+      expect(await errorCode(response), invalid).toBe("BAD_REQUEST");
+    }
+
+    const missing = await cancelOrder("999999");
+    expect(missing.status).toBe(404);
+    expect(await errorCode(missing)).toBe("NOT_FOUND");
+  });
+
+  it("cancels a pending order for an admin", async () => {
+    const { order } = await makePendingOrderForCancellation();
+    getSession.mockResolvedValue(adminSession());
+
+    const response = await cancelOrder(String(order.orderNumber));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(await readStatus(order.orderNumber)).toBe("cancelled");
+  });
+});
+
 describe("Admin orders list page", () => {
   it("renders orders, totals, status badges, and detail links", async () => {
     const paid = await makeOrder({
@@ -627,6 +883,20 @@ describe("Admin orders list page", () => {
 });
 
 describe("Admin order detail page", () => {
+  it("offers Cancel Pending Order only for pending orders", async () => {
+    getSession.mockResolvedValue(adminSession());
+
+    const pending = await makeOrder({ status: "pending" });
+    const pendingHtml = await renderOrderDetail(pending.orderNumber);
+    expect(pendingHtml).toContain("Cancel Pending Order");
+
+    for (const status of ["paid", "shipped", "delivered", "cancelled"] as const) {
+      const order = await makeOrder({ status });
+      const html = await renderOrderDetail(order.orderNumber);
+      expect(html).not.toContain("Cancel Pending Order");
+    }
+  });
+
   it("renders the header, shipping address, items, totals, payment, and paid actions", async () => {
     const order = await makeOrder({
       status: "paid",

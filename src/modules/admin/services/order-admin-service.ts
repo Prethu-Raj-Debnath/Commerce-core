@@ -16,6 +16,10 @@ import {
 import { db } from "@/lib/db/client";
 import { orderItems, orders, payments } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
+import { cancelPendingOrder } from "@/modules/checkout/services/checkout-service";
+import * as orderService from "@/modules/orders/services/order-service";
+import * as paymentRecordService from "@/modules/payments/services/payment-record-service";
+import * as paymentService from "@/modules/payments/services/payment-service";
 
 export const ORDER_STATUSES = [
   "pending",
@@ -238,4 +242,65 @@ export async function transitionOrderStatus(
     .update(orders)
     .set({ status: targetStatus, updated_at: new Date() })
     .where(eq(orders.id, order.id));
+}
+
+/**
+ * Cancel a pending order as an admin backstop (DEC-042).
+ *
+ * Stripe is expired before the local cancellation so a customer cannot pay
+ * for stock after its reservation has been released. The provider call runs
+ * outside a database transaction; the shared Checkout cancellation primitive
+ * then atomically locks the order, releases stock, and expires its payment.
+ */
+export async function cancelPendingOrderByAdmin(
+  orderNumber: number,
+): Promise<void> {
+  const [order] = await db
+    .select({ id: orders.id, status: orders.status })
+    .from(orders)
+    .where(eq(orders.order_number, orderNumber))
+    .limit(1);
+
+  if (!order) {
+    throw new NotFoundError("Order not found.");
+  }
+  if (order.status === "cancelled") {
+    throw new ConflictError("Order is already cancelled.");
+  }
+  if (order.status !== "pending") {
+    throw new InvariantError(`Cannot cancel a ${order.status} order.`);
+  }
+
+  const sessionId = await paymentRecordService.getProviderSessionId(
+    db,
+    order.id,
+  );
+  if (sessionId !== null) {
+    const outcome = await paymentService.expireCheckoutSession(sessionId);
+    if (outcome === "completed") {
+      throw new ConflictError(
+        "Order payment has already completed and cannot be cancelled.",
+      );
+    }
+  }
+
+  const cancelled = await cancelPendingOrder(order.id, "expired");
+  if (cancelled) {
+    return;
+  }
+
+  const currentStatus = await orderService.getOrderStatus(db, order.id);
+  if (currentStatus === "cancelled") {
+    throw new ConflictError("Order is already cancelled.");
+  }
+  if (
+    currentStatus === "paid" ||
+    currentStatus === "shipped" ||
+    currentStatus === "delivered"
+  ) {
+    throw new ConflictError(
+      "Order payment has already completed and cannot be cancelled.",
+    );
+  }
+  throw new ConflictError("Order could not be cancelled.");
 }

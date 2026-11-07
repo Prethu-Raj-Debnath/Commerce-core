@@ -212,7 +212,7 @@ function RecentOrdersSection({
                 <tr key={order.orderNumber}>
                   <td className="px-4 py-3 font-medium tabular-nums text-foreground">
                     <Link
-                      href="/admin/orders"
+                      href={`/admin/orders/${order.orderNumber}`}
                       className="underline-offset-4 hover:underline"
                     >
                       #ORD-{order.orderNumber}

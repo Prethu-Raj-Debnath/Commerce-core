@@ -10,7 +10,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** Only the error message survives — raw server bodies are never rendered. */
-async function readErrorMessage(response: Response): Promise<string> {
+async function readErrorMessage(
+  response: Response,
+  fallback: string,
+): Promise<string> {
   try {
     const payload: unknown = await response.json();
     if (isRecord(payload) && isRecord(payload.error)) {
@@ -20,9 +23,9 @@ async function readErrorMessage(response: Response): Promise<string> {
       }
     }
   } catch {
-    return "Failed to update order status.";
+    return fallback;
   }
-  return "Failed to update order status.";
+  return fallback;
 }
 
 /**
@@ -59,12 +62,20 @@ export function OrderStatusActions({
   const [error, setError] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  if (status !== "paid" && status !== "shipped") {
+  if (status !== "pending" && status !== "paid" && status !== "shipped") {
     return null;
   }
 
+  const isCancellation = status === "pending";
   const target = status === "paid" ? "shipped" : "delivered";
-  const label = status === "paid" ? "Mark as Shipped" : "Mark as Delivered";
+  const label = isCancellation
+    ? "Cancel Pending Order"
+    : status === "paid"
+      ? "Mark as Shipped"
+      : "Mark as Delivered";
+  const fallbackError = isCancellation
+    ? "Failed to cancel order."
+    : "Failed to update order status.";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,23 +87,24 @@ export function OrderStatusActions({
     setError(null);
 
     try {
-      const response = await fetch(
-        `/api/admin/orders/${orderNumber}/status`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: target }),
-        },
-      );
+      const response = isCancellation
+        ? await fetch(`/api/admin/orders/${orderNumber}/cancel`, {
+            method: "POST",
+          })
+        : await fetch(`/api/admin/orders/${orderNumber}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: target }),
+          });
 
       if (!response.ok) {
-        setError(await readErrorMessage(response));
+        setError(await readErrorMessage(response, fallbackError));
         return;
       }
 
       setRefreshKey((key) => key + 1);
     } catch {
-      setError("Failed to update order status.");
+      setError(fallbackError);
     } finally {
       setIsPending(false);
     }
@@ -110,7 +122,11 @@ export function OrderStatusActions({
         Fulfillment
       </h2>
       <form onSubmit={handleSubmit}>
-        <Button type="submit" disabled={isPending}>
+        <Button
+          type="submit"
+          disabled={isPending}
+          variant={isCancellation ? "destructive" : "default"}
+        >
           {label}
         </Button>
       </form>
