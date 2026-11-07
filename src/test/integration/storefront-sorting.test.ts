@@ -418,9 +418,8 @@ describe("canonical and robots metadata with sort", () => {
       name: "Page Meta Cat",
       slug: "page-meta-cat",
     });
-    for (let i = 1; i <= 30; i++) {
-      await makeProduct(`Item ${i}`, `item-page-${i}`, i * 100, cat.id);
-    }
+    await makeProduct("Item 1", "item-page-1", 100, cat.id);
+    await makeProduct("Item 2", "item-page-2", 200, cat.id);
 
     const meta = await productsMetadata({
       searchParams: Promise.resolve({ sort: "price-desc", page: "2" }),

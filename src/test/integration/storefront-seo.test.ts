@@ -10,6 +10,7 @@ import { generateMetadata as productsMetadata } from "@/app/(storefront)/product
 import { productImages, productCategories, products, variants } from "@/lib/db/schema";
 import { siteConfig } from "@/lib/config/site";
 import * as categoryService from "@/modules/catalog/services/category-service";
+import * as collectionService from "@/modules/catalog/services/collection-service";
 import * as productService from "@/modules/catalog/services/product-service";
 import * as variantService from "@/modules/catalog/services/variant-service";
 import * as inventoryService from "@/modules/inventory/service";
@@ -122,6 +123,17 @@ describe("sitemap", () => {
     });
     await productService.deleteProduct(gone.id);
 
+    await collectionService.createCollection({
+      name: "Summer Picks",
+      slug: "summer-picks",
+      isPublished: true,
+    });
+    await collectionService.createCollection({
+      name: "Draft Picks",
+      slug: "draft-picks",
+      isPublished: false,
+    });
+
     const urls = (await sitemap()).map((entry) => entry.url);
 
     expect(urls).toContain(absolute("/"));
@@ -129,8 +141,11 @@ describe("sitemap", () => {
     expect(urls).toContain(absolute("/categories"));
     expect(urls).toContain(absolute("/categories/apparel"));
     expect(urls).toContain(absolute("/categories/sale"));
+    expect(urls).toContain(absolute("/collections"));
+    expect(urls).toContain(absolute("/collections/summer-picks"));
     expect(urls).toContain(absolute("/products/visible-shirt"));
 
+    expect(urls).not.toContain(absolute("/collections/draft-picks"));
     expect(urls).not.toContain(absolute("/products/draft-shirt"));
     expect(urls).not.toContain(absolute("/products/disabled-shirt"));
     expect(urls).not.toContain(absolute("/products/gone-shirt"));

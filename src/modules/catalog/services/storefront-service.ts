@@ -61,6 +61,8 @@ import { NotFoundError } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
 import {
   categories,
+  collectionProducts,
+  collections,
   inventory,
   productCategories,
   productImages,
@@ -218,6 +220,23 @@ async function resolveCategoryIds(
   return root ? collectCategoryIds(root.id) : null;
 }
 
+async function resolvePublishedCollectionId(
+  collectionSlug: string,
+): Promise<string | null> {
+  const [root] = await db
+    .select({ id: collections.id })
+    .from(collections)
+    .where(
+      and(
+        eq(collections.slug, collectionSlug),
+        eq(collections.is_published, true),
+      ),
+    )
+    .limit(1);
+
+  return root ? root.id : null;
+}
+
 export async function listStorefrontProducts(
   input: StorefrontListInput = {},
 ): Promise<StorefrontListResult> {
@@ -243,6 +262,28 @@ export async function listStorefrontProducts(
         select 1 from ${productCategories}
         where ${productCategories.product_id} = ${products.id}
           and ${inArray(productCategories.category_id, categoryIds)}
+      )`,
+    );
+  }
+
+  let collectionId: string | null = null;
+  if (query.collectionSlug !== undefined) {
+    collectionId = await resolvePublishedCollectionId(query.collectionSlug);
+    if (collectionId === null) {
+      // Unknown or unpublished collection: match nothing (DEC-044)
+      return {
+        items: [],
+        page: query.page,
+        pageSize: query.pageSize,
+        total: 0,
+        totalPages: 0,
+      };
+    }
+    conditions.push(
+      sql`exists (
+        select 1 from ${collectionProducts}
+        where ${collectionProducts.product_id} = ${products.id}
+          and ${collectionProducts.collection_id} = ${collectionId}
       )`,
     );
   }
@@ -282,9 +323,20 @@ export async function listStorefrontProducts(
     .where(where);
   const total = countRow?.total ?? 0;
 
-  const effectiveSort = query.sort ?? (searchQuery ? "relevance" : "newest");
+  const defaultSort = collectionId
+    ? "featured"
+    : searchQuery
+      ? "relevance"
+      : "newest";
+  const effectiveSort = query.sort ?? defaultSort;
   const orderClauses: SQL[] = [];
-  if (effectiveSort === "price-asc") {
+  if (effectiveSort === "featured" && collectionId) {
+    orderClauses.push(
+      asc(
+        sql`(select ${collectionProducts.sort_order} from ${collectionProducts} where ${collectionProducts.product_id} = ${products.id} and ${collectionProducts.collection_id} = ${collectionId})`,
+      ),
+    );
+  } else if (effectiveSort === "price-asc") {
     orderClauses.push(asc(agg.minPrice));
   } else if (effectiveSort === "price-desc") {
     orderClauses.push(desc(agg.minPrice));
@@ -293,7 +345,7 @@ export async function listStorefrontProducts(
       desc(sql`ts_rank(${products.search_vector}, ${searchQuery})`),
     );
   }
-  // All sort orders keep created_at DESC, id DESC tiebreak for deterministic pagination (DEC-043).
+  // All sort orders keep created_at DESC, id DESC tiebreak for deterministic pagination (DEC-043, DEC-045).
   orderClauses.push(desc(products.created_at), desc(products.id));
 
   const rows = await db

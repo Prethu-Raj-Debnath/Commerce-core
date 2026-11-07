@@ -21,6 +21,8 @@ export async function resetDatabase(): Promise<void> {
       inventory,
       variants,
       product_images,
+      collection_products,
+      collections,
       product_categories,
       products,
       categories,

@@ -57,6 +57,13 @@ when a concrete trigger exists: introducing a dedicated search engine
 (Version 2), at which point it genuinely owns something (an index) that
 Catalog doesn't.
 
+**Note on Collections:** Collections are curated, manually ordered groups of
+products (DEC-044, DEC-045, DEC-046) owned entirely by Catalog. Unlike the
+hierarchical taxonomy of categories (where published products require ≥1 category,
+DEC-019), collections are optional marketing groupings that support custom
+manual sort order (`sort_order`), storefront listing filters (`collectionSlug`),
+and dedicated browsing pages (`/collections`, `/collections/[slug]`).
+
 ---
 
 ## Inventory

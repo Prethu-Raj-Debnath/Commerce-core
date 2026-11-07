@@ -59,11 +59,13 @@ export const updateProductSchema = z
 
 export const listProductsQuerySchema = z.object({
   status: z.enum(["draft", "published"]).optional(),
+  q: z.string().trim().max(200).optional(),
 });
 
 /* Storefront reads (Phase B) */
 
 export const STOREFRONT_SORT_OPTIONS = [
+  "featured",
   "newest",
   "price-asc",
   "price-desc",
@@ -80,6 +82,7 @@ export const storefrontListQuerySchema = z.object({
   // query", never a restrictive empty search.
   q: z.string().trim().max(200).optional(),
   categorySlug: slugSchema.optional(),
+  collectionSlug: slugSchema.optional(),
   minPrice: z.coerce.number().int().min(0).optional(),
   maxPrice: z.coerce.number().int().min(0).optional(),
   inStock: z
@@ -170,3 +173,6 @@ export type CreateVariantInput = z.infer<typeof createVariantSchema>;
 export type UpdateVariantInput = z.infer<typeof updateVariantSchema>;
 export type UpdateInventoryInput = z.infer<typeof updateInventorySchema>;
 export type LinkCategoryInput = z.infer<typeof linkCategorySchema>;
+
+/* Collections */
+export * from "./collection-validation";

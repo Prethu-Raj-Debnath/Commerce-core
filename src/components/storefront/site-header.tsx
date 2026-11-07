@@ -3,6 +3,7 @@ import Link from "next/link";
 import { SearchForm } from "@/components/storefront/search-form";
 import { siteConfig } from "@/lib/config/site";
 import { listCategories } from "@/modules/catalog/services/category-service";
+import { listPublishedCollections } from "@/modules/catalog/services/collection-service";
 
 /**
  * Shared storefront header with category navigation backed by real category
@@ -14,8 +15,12 @@ import { listCategories } from "@/modules/catalog/services/category-service";
  * errors surface instead of a quietly degraded nav.
  */
 export async function SiteHeader() {
-  const categories = await listCategories();
+  const [categories, publishedCollections] = await Promise.all([
+    listCategories(),
+    listPublishedCollections(),
+  ]);
   const topLevel = categories.filter((category) => category.parent_id === null);
+  const hasCollections = publishedCollections.length > 0;
 
   return (
     <header className="border-b bg-background">
@@ -30,8 +35,8 @@ export async function SiteHeader() {
           {siteConfig.name}
         </Link>
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
-          {topLevel.length > 0 && (
-            <nav aria-label="Category navigation">
+          {(topLevel.length > 0 || hasCollections) && (
+            <nav aria-label="Storefront navigation">
               <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                 {topLevel.map((category) => (
                   <li key={category.id}>
@@ -43,6 +48,16 @@ export async function SiteHeader() {
                     </Link>
                   </li>
                 ))}
+                {hasCollections && (
+                  <li>
+                    <Link
+                      href="/collections"
+                      className="text-muted-foreground transition-colors hover:text-foreground"
+                    >
+                      Collections
+                    </Link>
+                  </li>
+                )}
               </ul>
             </nav>
           )}

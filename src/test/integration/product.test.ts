@@ -82,4 +82,31 @@ describe("product service", () => {
       NotFoundError,
     );
   });
+
+  it("filters products by search query q across names", async () => {
+    await productService.createProduct({
+      name: "Vintage Denim Jacket",
+      slug: "vintage-denim-jacket",
+    });
+    await productService.createProduct({
+      name: "Classic Leather Boots",
+      slug: "classic-leather-boots",
+    });
+    await productService.createProduct({
+      name: "Denim Baseball Cap",
+      slug: "denim-baseball-cap",
+    });
+
+    const denimMatches = await productService.listProducts(undefined, "denim");
+    expect(denimMatches.map((p) => p.name)).toEqual([
+      "Denim Baseball Cap",
+      "Vintage Denim Jacket",
+    ]);
+
+    const leatherMatches = await productService.listProducts(undefined, "LEATHER");
+    expect(leatherMatches.map((p) => p.name)).toEqual(["Classic Leather Boots"]);
+
+    const all = await productService.listProducts(undefined, "");
+    expect(all).toHaveLength(3);
+  });
 });

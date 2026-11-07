@@ -286,6 +286,68 @@ export const productCategories = pgTable(
 );
 
 /**
+ * Collections
+ *
+ * Curated, manually ordered product groupings (e.g. "Summer Picks", "Staff Favorites").
+ * Unlike categories, products have no minimum collection requirement and collections
+ * do not form a hierarchy.
+ *
+ * `is_published` controls public visibility; unpublished collections are hidden
+ * on the storefront.
+ */
+export const collections = pgTable(
+  "collections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    slug: text("slug").notNull().unique(),
+    description: text("description"),
+    is_published: boolean("is_published").notNull().default(false),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("collections_slug_idx").on(table.slug),
+    index("collections_is_published_idx").on(table.is_published),
+  ],
+);
+
+/**
+ * Collection ↔ Product join table.
+ *
+ * Many-to-many relationship with manual position `sort_order` (0..n-1).
+ * Deleting a collection cascades and removes its membership rows; deleting
+ * a product cascades and removes its membership rows (DEC-044).
+ */
+export const collectionProducts = pgTable(
+  "collection_products",
+  {
+    collection_id: uuid("collection_id")
+      .notNull()
+      .references(() => collections.id, { onDelete: "cascade" }),
+    product_id: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    sort_order: integer("sort_order").notNull().default(0),
+    created_at: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.collection_id, table.product_id] }),
+    index("collection_products_collection_sort_idx").on(
+      table.collection_id,
+      table.sort_order,
+    ),
+    index("collection_products_product_id_idx").on(table.product_id),
+  ],
+);
+
+/**
  * Product images.
  *
  * DEC-009: Cloudinary only. Stores the reference (public ID, URL) — no image
@@ -781,7 +843,26 @@ export const productsRelations = relations(products, ({ many }) => ({
   images: many(productImages),
   options: many(productOptions),
   variants: many(variants),
+  collections: many(collectionProducts),
 }));
+
+export const collectionsRelations = relations(collections, ({ many }) => ({
+  products: many(collectionProducts),
+}));
+
+export const collectionProductsRelations = relations(
+  collectionProducts,
+  ({ one }) => ({
+    collection: one(collections, {
+      fields: [collectionProducts.collection_id],
+      references: [collections.id],
+    }),
+    product: one(products, {
+      fields: [collectionProducts.product_id],
+      references: [products.id],
+    }),
+  }),
+);
 
 export const productCategoriesRelations = relations(
   productCategories,

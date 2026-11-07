@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { siteConfig } from "@/lib/config/site";
 import { listCategories } from "@/modules/catalog/services/category-service";
+import { listPublishedCollections } from "@/modules/catalog/services/collection-service";
 import { listStorefrontProducts } from "@/modules/catalog/services/storefront-service";
 
 // DB-backed: generate at request time, never from a build-time snapshot.
@@ -33,6 +34,7 @@ function absoluteUrl(path: string): string {
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const categories = await listCategories();
+  const collections = await listPublishedCollections();
 
   const productSlugs: string[] = [];
   for (let page = 1; ; page += 1) {
@@ -47,8 +49,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: absoluteUrl("/") },
     { url: absoluteUrl("/products") },
     { url: absoluteUrl("/categories") },
+    { url: absoluteUrl("/collections") },
     ...categories.map((category) => ({
       url: absoluteUrl(`/categories/${category.slug}`),
+    })),
+    ...collections.map((collection) => ({
+      url: absoluteUrl(`/collections/${collection.slug}`),
     })),
     ...productSlugs.map((slug) => ({
       url: absoluteUrl(`/products/${slug}`),

@@ -1300,3 +1300,153 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   for shoppers. Any future sort dimensions (e.g. popularity, ratings) must follow the same
   tiebreak structure and SEO canonical/noindex protections.
 - **Status:** accepted
+
+---
+
+## DEC-044: Collections data model, CASCADE foreign key policy, and atomic replacement
+
+- **Date:** 2026-11-07
+- **Context:** Enhancement Backlog Step 2A introduces Collections — curated, manually
+  ordered product groups (e.g., "Summer Picks", "Staff Favorites"). Unlike categories,
+  which represent a hierarchical taxonomy where every product must belong to at least
+  one category (DEC-018, DEC-019), collections are optional, orthogonal groupings.
+  We must decide the schema, deletion cascading policy, product membership replacement
+  semantics, and batch limits.
+- **Chosen:**
+  - `collections` table: `id` (UUID PK default random), `name` (text, not null), `slug`
+    (text, not null, unique), `description` (text, nullable), `is_published` (boolean,
+    not null, default false), `created_at`, `updated_at`.
+  - `collection_products` join table: `collection_id` (FK -> `collections.id`, `ON DELETE CASCADE`),
+    `product_id` (FK -> `products.id`, `ON DELETE CASCADE`), `sort_order` (integer, not null,
+    default 0), `created_at`. Composite PK `(collection_id, product_id)`, with indexes on
+    `(collection_id, sort_order)` and on `product_id`.
+  - Foreign key deletion semantics:
+    - `collection_id` uses `CASCADE`: deleting a collection deletes its membership rows
+      without deleting or affecting the member products.
+    - `product_id` uses `CASCADE` (contrasting with `product_categories`' `RESTRICT` in DEC-018):
+      categories enforce a strict domain invariant that every published product must have
+      at least one category, requiring `RESTRICT` to prevent silent orphan status. Collections
+      are optional groupings with no minimum requirement; deleting a product cleanly and
+      safely purges its membership rows across all collections without blocking product deletion.
+  - Slug normalization & validation: identical to categories (`slugSchema`), disallowing
+    consecutive hyphens or non-lowercase alphanumeric characters, with uniqueness enforced
+    at the database level.
+  - Membership replacement (`setCollectionProducts`): atomic replacement of a collection's
+    membership in a single transaction (`DELETE FROM collection_products WHERE collection_id = $1`
+    followed by multi-row insert with `sort_order = array_index`), validated against duplicates
+    and nonexistent product IDs.
+  - Batch size cap: maximum 200 products per collection enforced at the validation layer to
+    prevent unbounded payload sizes, excessive transaction lock durations, and UI performance
+    degradation.
+  - Draft product membership: unpublished or draft products may be assigned to collections by admins,
+    allowing pre-launch staging; the storefront listing layer guarantees draft products remain
+    hidden from public view via `purchasableCondition()`.
+- **Rejected alternatives:**
+  - `RESTRICT` on `product_id`: rejected because collections are optional marketing groups;
+    forcing an admin to manually remove a product from every collection before deleting it creates
+    high operational friction without any domain integrity benefit.
+  - Incremental item addition/removal endpoints (`POST /items`, `DELETE /items/:id`): rejected in favor
+    of atomic full-list replacement, which avoids state drift, race conditions during reordering,
+    and simplifies drag-and-drop admin UI integration.
+  - Unbounded collection size: rejected to ensure predictable transaction performance and avoid
+    excessive memory usage during batch inserts.
+- **Implications:** Admin operations have a simple, race-free mechanism to curate collections.
+  Hard-deleting products automatically cleans up join references. Storefront queries can efficiently
+  filter by collection and sort by `sort_order`.
+- **Status:** accepted
+
+---
+
+## DEC-045: Storefront collection filtering, featured sorting, and fallback semantics
+
+- **Date:** 2026-11-07
+- **Context:** With Collections added in Step 2A, the storefront listing query must support
+  filtering by `collectionSlug` and sorting by manual curation order (`sort_order`). We must
+  establish how `featured` sort integrates with existing `STOREFRONT_SORT_OPTIONS` (DEC-043),
+  what default sort order applies when viewing a collection, and how invalid or missing parameters
+  degrade.
+- **Chosen:**
+  - `collectionSlug` filter: added to `storefrontListQuerySchema` and `listStorefrontProducts`.
+    Filters via an inner join on `collection_products` and `collections`, requiring `collections.is_published = true`.
+    Composes seamlessly with `q`, `categorySlug`, `minPrice`, `maxPrice`, and `inStock`.
+  - Nonexistent / unpublished collections: querying an unknown or unpublished `collectionSlug`
+    yields an empty listing result (`items: [], total: 0`) at the service level; 404 HTTP handling
+    is deferred to storefront routing in Step 2B.
+  - `featured` sort option: added to `STOREFRONT_SORT_OPTIONS` (`["featured", "newest", "price-asc", "price-desc", "relevance"]`).
+    When sorting by `featured` within a collection, results are ordered by `collection_products.sort_order ASC, products.created_at DESC, products.id DESC`.
+  - Default sort order:
+    - When `collectionSlug` is provided and `sort` is omitted, the default order is `featured`.
+    - When `collectionSlug` is absent, an explicit `sort=featured` request silently falls back to `newest`
+      without error (matching the behavior of `sort=relevance` when `q` is absent in DEC-043).
+  - Deterministic tiebreaking: all sorts, including `featured`, maintain `created_at DESC, id DESC`
+    to guarantee stable pagination without skipped or duplicate items.
+  - Purchasable invariant: products returned under a collection filter must satisfy `purchasableCondition()`
+    (`status = 'published'`, `is_disabled = false`, `deleted_at IS NULL`), preventing draft or disabled
+    products from leaking to the storefront even if an admin curated them into the collection.
+- **Rejected alternatives:**
+  - Separate collection-only listing service: rejected because collections should support all existing
+    storefront capabilities (search, category filter, price bounds, inStock, pagination) without code duplication.
+  - Raising an error when `sort=featured` is requested without `collectionSlug`: rejected to preserve
+    the graceful degradation principle established in DEC-043.
+- **Implications:** Storefront catalog browsing supports curated merchandise displays out of the box.
+  Storefront and category pages in Step 2B can leverage `featured` sorting and `collectionSlug` without
+  further service-layer modifications.
+- **Status:** accepted
+
+---
+
+## DEC-046: Admin collection editor, storefront collection pages, and SEO visibility rules
+
+- **Date:** 2026-11-07
+- **Context:** Enhancement Backlog Step 2B delivers the user-facing admin curation interface
+  and storefront browsing pages for Collections (following Step 2A backend in DEC-044, DEC-045).
+  We must decide the admin member editor UX and ordering mechanics, product search in curation,
+  storefront 404 and empty-state behaviors, canonical/robots metadata rules, and navigation integration.
+- **Chosen:**
+  - Admin product member editor:
+    - Button-based manual reordering (`↑` / `↓` buttons) rather than drag-and-drop: keeps the editor
+      completely dependency-free (no drag-and-drop libraries), fully keyboard and touch accessible,
+      predictable, and free of bundle bloat.
+    - Full-list save: mutations to membership ordering and additions/removals are staged locally in the
+      editor and persisted in a single atomic `PUT /api/admin/collections/[id]/products` call, eliminating
+      intermediate race conditions and aligning with DEC-044's atomic replacement model.
+    - 200 product cap: enforced and visibly displayed in the admin UI (`N / 200 products`) to maintain
+      fast browser rendering and predictable payload sizes.
+    - Soft-deleted product handling: soft-deleted products are omitted from `getCollectionAdmin` and
+      excluded from `productCount` in `listCollectionsAdmin`. The admin member list displays active status
+      and disabled badges for all curated items.
+    - Admin product search: `listProducts` and `GET /api/admin/products` support an optional `q` parameter
+      for case-insensitive product name matching, powering the in-editor product picker.
+  - Storefront collection pages:
+    - `/collections`: index page displaying all published collections with descriptions and links; renders
+      clean empty state when none exist.
+    - `/collections/[slug]`:
+      - 404 behavior: unknown slugs and unpublished collection slugs both trigger `notFound()`, returning
+        an identical 404 status without leaking the existence of draft collections.
+      - Default ordering: viewing a collection defaults to `featured` sort order (`collection_products.sort_order ASC, created_at DESC, id DESC`).
+      - Sort dropdown scoping: the `featured` option is offered in the `<select name="sort">` dropdown
+        exclusively on collection pages; `/products` and `/categories/[slug]` do not present `featured` in
+        the dropdown and silently degrade `sort=featured` URLs to `newest` (DEC-045).
+      - Default option label: displays `"Default (featured)"` on collection pages, `"Default (relevance)"`
+        when `q` is active, and `"Default"` on standard category and product pages.
+  - SEO & Canonical policy:
+    - Clean `/collections/[slug]` URLs self-canonicalize to their clean path.
+    - Filtered or sorted URL variants receive `robots: { index: false, follow: true }` and canonicalize
+      to the clean collection path (mirroring category SEO in DEC-004 and DEC-043).
+    - Empty collections: a published collection with zero purchasable products renders an empty state
+      and receives `robots: { index: false, follow: false }` to prevent indexing thin/empty pages.
+    - Out-of-bounds pagination pages canonicalize to page 1.
+  - Sitemap: `/collections` and every published collection URL from `listPublishedCollections()` are included;
+    draft/unpublished collections are strictly excluded.
+  - Navigation: `SiteHeader` queries `listPublishedCollections()` and conditionally displays the Collections
+    nav link only when at least one published collection exists, avoiding broken or empty navigation destinations.
+- **Rejected alternatives:**
+  - Client-side drag-and-drop library (e.g. `dnd-kit`, `react-beautiful-dnd`): rejected to maintain zero
+    new external dependencies, avoid heavy client JS bundle overhead, and ensure robust cross-device accessibility.
+  - Per-item incremental API calls (`POST /products/:id`, `DELETE /products/:id`): rejected in favor of
+    staged full-list save to prevent inconsistent intermediate ordering states and avoid chatty networks.
+  - Offering `featured` in the global sort dropdown on `/products`: rejected because "featured" has no
+    meaningful global sort criteria without a collection context, where it would be an alias for `newest`.
+- **Implications:** Merchandisers have an intuitive, accessible curation tool in the admin panel.
+  Storefront shoppers experience curated product displays with clean SEO and stable navigation.
+- **Status:** accepted

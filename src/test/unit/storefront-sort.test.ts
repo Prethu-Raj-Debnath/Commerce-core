@@ -14,6 +14,7 @@ import {
 describe("storefrontSortSchema and STOREFRONT_SORT_OPTIONS", () => {
   it("defines the exact whitelist enum options", () => {
     expect(STOREFRONT_SORT_OPTIONS).toEqual([
+      "featured",
       "newest",
       "price-asc",
       "price-desc",

@@ -219,10 +219,12 @@ export function FilterForm({
   action,
   values,
   categories,
+  showFeatured = false,
 }: {
   action: string;
   values: FilterValues;
   categories?: { id: string; name: string; slug: string }[];
+  showFeatured?: boolean;
 }) {
   return (
     <form
@@ -312,8 +314,13 @@ export function FilterForm({
           className="rounded-md border bg-background px-3 py-2 text-sm"
         >
           <option value="">
-            {values.q ? "Default (relevance)" : "Default"}
+            {values.q
+              ? "Default (relevance)"
+              : showFeatured
+                ? "Default (featured)"
+                : "Default"}
           </option>
+          {showFeatured && <option value="featured">Featured</option>}
           <option value="newest">Newest</option>
           <option value="price-asc">Price: Low to high</option>
           <option value="price-desc">Price: High to low</option>

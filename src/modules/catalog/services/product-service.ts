@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull } from "drizzle-orm";
 
 import {
   BadRequestError,
@@ -46,11 +46,20 @@ async function assertCategoryIdsExist(categoryIds: string[]): Promise<void> {
   }
 }
 
-export async function listProducts(status?: "draft" | "published") {
+export async function listProducts(
+  status?: "draft" | "published",
+  q?: string,
+) {
+  const conditions = [isNull(products.deleted_at)];
+  if (status) {
+    conditions.push(eq(products.status, status));
+  }
+  if (q && q.trim() !== "") {
+    conditions.push(ilike(products.name, `%${q.trim()}%`));
+  }
+
   return db.query.products.findMany({
-    where: status
-      ? and(eq(products.status, status), isNull(products.deleted_at))
-      : isNull(products.deleted_at),
+    where: and(...conditions),
     orderBy: desc(products.created_at),
     with: {
       categories: { with: { category: true } },

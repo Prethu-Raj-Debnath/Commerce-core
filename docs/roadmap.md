@@ -41,7 +41,7 @@
 - Customer list
 
 ## Enhancement Backlog (post-Core Release)
-- Collections
+- Collections (complete — Step 2A backend: DEC-044, DEC-045; Step 2B admin UI and storefront pages: DEC-046)
 - Coupons and discounts
 - Wishlist
 - Basic analytics (orders, revenue, products, customers)

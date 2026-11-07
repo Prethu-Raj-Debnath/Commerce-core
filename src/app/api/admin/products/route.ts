@@ -11,7 +11,7 @@ import {
 export const GET = handle(async (request) => {
   await requireAdmin();
   const query = parseQuery(request, listProductsQuerySchema);
-  return json(await productService.listProducts(query.status));
+  return json(await productService.listProducts(query.status, query.q));
 });
 
 export const POST = handle(async (request) => {

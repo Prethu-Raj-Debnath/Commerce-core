@@ -22,6 +22,13 @@
       "when": 1793075313365,
       "tag": "0002_broken_kinsey_walden",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794066132047,
+      "tag": "0003_spooky_tarot",
+      "breakpoints": true
     }
   ]
 }
