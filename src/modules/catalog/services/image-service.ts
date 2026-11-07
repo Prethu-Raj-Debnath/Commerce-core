@@ -11,6 +11,7 @@ import { BadRequestError, NotFoundError } from "@/lib/api/errors";
 import { getCloudinary } from "@/lib/cloudinary/client";
 import { db } from "@/lib/db/client";
 import { productImages } from "@/lib/db/schema";
+import { assertProductExists } from "./shared";
 
 const ALLOWED_IMAGE_TYPES = new Set([
   "image/jpeg",
@@ -34,6 +35,12 @@ export type ProductImage = {
   url: string;
   altText: string | null;
   sortOrder: number;
+};
+
+export type DirectProductImage = {
+  publicId: string;
+  url: string;
+  altText?: string;
 };
 
 function assertValidImage(file: ImageUpload): void {
@@ -136,6 +143,49 @@ export async function addProductImage(
     await deleteFromCloudinary(uploaded.publicId).catch(() => undefined);
     throw error;
   }
+}
+
+/**
+ * Persist an image uploaded by the browser with a product-bound Cloudinary
+ * signature. The public-id prefix is the server-side boundary: a signed upload
+ * for one product cannot be attached to another product record.
+ */
+export async function addDirectProductImage(
+  productId: string,
+  image: DirectProductImage,
+): Promise<ProductImage> {
+  const expectedPrefix = `commerce-core/products/${productId}/`;
+  if (!image.publicId.startsWith(expectedPrefix)) {
+    throw new BadRequestError("Image does not belong to this product.");
+  }
+
+  await assertProductExists(productId);
+
+  const [{ maxOrder }] = await db
+    .select({
+      maxOrder: sql<number>`coalesce(max(${productImages.sort_order}), -1)`,
+    })
+    .from(productImages)
+    .where(eq(productImages.product_id, productId));
+
+  const [row] = await db
+    .insert(productImages)
+    .values({
+      product_id: productId,
+      cloudinary_public_id: image.publicId,
+      url: image.url,
+      alt_text: image.altText ?? null,
+      sort_order: Number(maxOrder) + 1,
+    })
+    .returning();
+
+  return {
+    id: row.id,
+    productId: row.product_id,
+    url: row.url,
+    altText: row.alt_text,
+    sortOrder: row.sort_order,
+  };
 }
 
 export async function deleteProductImage(imageId: string): Promise<void> {
