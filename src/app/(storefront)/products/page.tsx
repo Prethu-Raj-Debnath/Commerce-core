@@ -17,7 +17,10 @@ import {
 } from "@/components/storefront/pagination";
 import { ProductCard } from "@/components/storefront/product-card";
 import { listCategories } from "@/modules/catalog/services/category-service";
-import { listStorefrontProducts } from "@/modules/catalog/services/storefront-service";
+import {
+  listStorefrontProducts,
+  type StorefrontSort,
+} from "@/modules/catalog/services/storefront-service";
 
 // DB-backed storefront pages render per request (see the home page).
 export const dynamic = "force-dynamic";
@@ -40,6 +43,8 @@ const loadProducts = cache(
     minPrice?: number,
     maxPrice?: number,
     inStock?: "true" | "false",
+    sort?: StorefrontSort,
+    q?: string,
   ) =>
     listStorefrontProducts({
       page,
@@ -47,6 +52,8 @@ const loadProducts = cache(
       minPrice,
       maxPrice,
       inStock,
+      sort,
+      q,
     }),
 );
 
@@ -56,6 +63,8 @@ function serviceArgs(service: ServiceFilters) {
     service.minPrice,
     service.maxPrice,
     service.inStock,
+    service.sort,
+    service.q,
   ] as const;
 }
 
@@ -83,7 +92,9 @@ export async function generateMetadata({
       categorySlug !== undefined &&
       filters.values.minPrice === undefined &&
       filters.values.maxPrice === undefined &&
-      filters.values.inStock === undefined;
+      filters.values.inStock === undefined &&
+      filters.values.sort === undefined &&
+      filters.values.q === undefined;
     if (onlyCategory) {
       const categories = await listCategories();
       if (categories.some((category) => category.slug === categorySlug)) {

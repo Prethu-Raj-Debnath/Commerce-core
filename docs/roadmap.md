@@ -46,7 +46,7 @@
 - Wishlist
 - Basic analytics (orders, revenue, products, customers)
 - Homepage content management
-- Advanced filtering/sorting
+- Advanced filtering/sorting (Step 1a: storefront product sorting complete — DEC-043)
 - Media management UI
 - Redis-based caching and rate limiting (post-Core engineering enhancement — DEC-013)
 

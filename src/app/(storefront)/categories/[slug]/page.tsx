@@ -19,7 +19,10 @@ import {
 } from "@/components/storefront/pagination";
 import { ProductCard } from "@/components/storefront/product-card";
 import { listCategories } from "@/modules/catalog/services/category-service";
-import { listStorefrontProducts } from "@/modules/catalog/services/storefront-service";
+import {
+  listStorefrontProducts,
+  type StorefrontSort,
+} from "@/modules/catalog/services/storefront-service";
 
 // DB-backed storefront pages render per request (see the home page).
 export const dynamic = "force-dynamic";
@@ -54,6 +57,8 @@ const loadProducts = cache(
     minPrice?: number,
     maxPrice?: number,
     inStock?: "true" | "false",
+    sort?: StorefrontSort,
+    q?: string,
   ) =>
     listStorefrontProducts({
       categorySlug,
@@ -61,8 +66,20 @@ const loadProducts = cache(
       minPrice,
       maxPrice,
       inStock,
+      sort,
+      q,
     }),
 );
+
+function serviceArgs(service: ServiceFilters) {
+  return [
+    service.minPrice,
+    service.maxPrice,
+    service.inStock,
+    service.sort,
+    service.q,
+  ] as const;
+}
 
 function categoryPath(slug: string): string {
   return `/categories/${slug}`;
@@ -82,11 +99,15 @@ function pageFilters(
       minPrice: filters.values.minPrice,
       maxPrice: filters.values.maxPrice,
       inStock: filters.values.inStock,
+      sort: filters.values.sort,
+      q: filters.values.q,
     },
     service: {
       minPrice: filters.service.minPrice,
       maxPrice: filters.service.maxPrice,
       inStock: filters.service.inStock,
+      sort: filters.service.sort,
+      q: filters.service.q,
     },
   };
 }
@@ -97,7 +118,7 @@ export async function generateMetadata({
 }: CategoryPageProps): Promise<Metadata> {
   const category = await loadCategory((await params).slug);
   const search = await searchParams;
-  const { values } = pageFilters(resolveFilters(search));
+  const { values, service } = pageFilters(resolveFilters(search));
 
   // Filtered URLs are arbitrary parameter combinations — never index them
   // (same policy as /search); the clean category URL is canonical (DEC-004).
@@ -111,7 +132,11 @@ export async function generateMetadata({
   }
 
   const page = resolvePageParam(search);
-  const data = await loadProducts(category.slug, page);
+  const data = await loadProducts(
+    category.slug,
+    page,
+    ...serviceArgs(service),
+  );
   // Out-of-range pages render an empty shell — canonicalize the category's
   // first page instead (DEC-004).
   const canonicalPage = page > Math.max(data.totalPages, 1) ? 1 : page;
@@ -146,9 +171,7 @@ export default async function CategoryPage({
   const data = await loadProducts(
     category.slug,
     page,
-    service.minPrice,
-    service.maxPrice,
-    service.inStock,
+    ...serviceArgs(service),
   );
 
   const basePath = categoryPath(category.slug);

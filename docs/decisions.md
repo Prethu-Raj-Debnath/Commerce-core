@@ -1259,3 +1259,44 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   stranded reservations without risking inventory inconsistency or unrecorded
   payments.
 - **Status:** accepted
+
+---
+
+## DEC-043: Storefront product sorting and deterministic ordering
+
+- **Date:** 2026-11-07
+- **Context:** Storefront product listing previously only supported fixed ordering:
+  newest first (`created_at DESC, id DESC`), or relevance (`ts_rank DESC, created_at DESC, id DESC`)
+  when a search query `q` was present. Enhancement Backlog Step 1a requires adding
+  user-selectable product sorting (`newest`, `price-asc`, `price-desc`, `relevance`)
+  accessible via no-JS GET forms while preserving existing defaults, deterministic
+  pagination, and SEO invariants.
+- **Chosen:**
+  - Whitelist enum: `newest`, `price-asc`, `price-desc`, `relevance` defined in
+    `STOREFRONT_SORT_OPTIONS` and validated by `storefrontSortSchema`.
+  - Default ordering: when `sort` is omitted, defaults preserve prior behavior exactly
+    (`newest` when `q` is absent, `relevance` when `q` is present). An explicit `relevance`
+    sort without `q` gracefully falls back to `newest` without error.
+  - Price ordering: sorts by the minimum variant price aggregate (`agg.minPrice`) in
+    `asc` or `desc` direction.
+  - Deterministic pagination: all sort orders append `created_at DESC, id DESC` as
+    deterministic tiebreaks, guaranteeing no duplicated or skipped products across paginated pages
+    even when prices are identical.
+  - URL parameter semantics: empty strings represent absent sort parameters; duplicate
+    or malformed sort parameters are dropped, set `ignored = true` (triggering an informative notice),
+    and safely degrade to default ordering while valid sibling filters remain active.
+  - Shared GET filter form: a sort `<select name="sort">` is added to `FilterForm`. Submissions
+    omit `page` (resetting pagination to page 1) and preserve active filters along with `q` via a hidden input.
+  - SEO preservation: sorted URLs are treated as filtered parameter variations under
+    `hasActiveFilters`, applying `robots: { index: false, follow: true }` and pointing
+    canonicals to the clean base path (`/products` or `/categories/[slug]`) to prevent duplicate indexing.
+- **Rejected alternatives:**
+  - Client-side JavaScript sorting: rejected to maintain the established no-JS accessible GET form architecture.
+  - In-memory array sorting after database fetch: rejected because pagination limits and offsets require
+    database-level ordering over the entire match dataset.
+  - Separate sort form decoupled from filters: rejected because submitting one would clear the other
+    unless client script or complex state synchronization was introduced.
+- **Implications:** Storefront listing and category browsing provide flexible, stable sorting
+  for shoppers. Any future sort dimensions (e.g. popularity, ratings) must follow the same
+  tiebreak structure and SEO canonical/noindex protections.
+- **Status:** accepted

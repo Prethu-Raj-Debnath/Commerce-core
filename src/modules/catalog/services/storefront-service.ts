@@ -22,9 +22,13 @@
  *   `ts_rank` DESC (relevance) using the same `created_at`/`id` tiebreaks, so
  *   pagination stays deterministic; without `q`, ordering is newest-first as
  *   before.
- * - **Ordering** is newest first (`created_at DESC`, `id DESC` tiebreak) —
- *   deterministic across pages and page fetches. Sorting UI is Enhancement
- *   Backlog; this is the one stable order until then.
+ * - **Ordering** (DEC-043): configurable storefront sorting with allowed
+ *   values `newest`, `price-asc`, `price-desc`, `relevance`. Defaults:
+ *   newest-first without `q`, relevance-first with `q`. When `sort` is
+ *   `relevance` without `q`, it gracefully behaves like `newest`. Price sorts
+ *   order by `agg.minPrice`. Every ordering appends the deterministic
+ *   tiebreaks `created_at DESC, id DESC` so pagination never duplicates or
+ *   skips products across pages.
  * - **Prices** are integer minor units (DEC-020) and product-level price is
  *   the **minimum variant price** (DEC-016: price lives only on variants).
  *   `minPrice`/`maxPrice` filters apply to that same aggregate, so cards and
@@ -67,7 +71,10 @@ import { purchasableCondition } from "../queries";
 import {
   storefrontListQuerySchema,
   type StorefrontListInput,
+  type StorefrontSort,
 } from "../validation";
+
+export type { StorefrontSort };
 
 export type StorefrontImage = {
   id: string;
@@ -275,6 +282,20 @@ export async function listStorefrontProducts(
     .where(where);
   const total = countRow?.total ?? 0;
 
+  const effectiveSort = query.sort ?? (searchQuery ? "relevance" : "newest");
+  const orderClauses: SQL[] = [];
+  if (effectiveSort === "price-asc") {
+    orderClauses.push(asc(agg.minPrice));
+  } else if (effectiveSort === "price-desc") {
+    orderClauses.push(desc(agg.minPrice));
+  } else if (effectiveSort === "relevance" && searchQuery) {
+    orderClauses.push(
+      desc(sql`ts_rank(${products.search_vector}, ${searchQuery})`),
+    );
+  }
+  // All sort orders keep created_at DESC, id DESC tiebreak for deterministic pagination (DEC-043).
+  orderClauses.push(desc(products.created_at), desc(products.id));
+
   const rows = await db
     .select({
       id: products.id,
@@ -286,16 +307,7 @@ export async function listStorefrontProducts(
     .from(products)
     .innerJoin(agg, eq(agg.productId, products.id))
     .where(where)
-    .orderBy(
-      // Search results are relevance-ordered; the created_at/id tiebreaks keep
-      // pagination deterministic either way. Without `q` the newest-first
-      // ordering is unchanged.
-      ...(searchQuery
-        ? [desc(sql`ts_rank(${products.search_vector}, ${searchQuery})`)]
-        : []),
-      desc(products.created_at),
-      desc(products.id),
-    )
+    .orderBy(...orderClauses)
     .limit(query.pageSize)
     .offset((query.page - 1) * query.pageSize);
 

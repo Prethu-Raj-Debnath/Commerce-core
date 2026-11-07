@@ -63,6 +63,17 @@ export const listProductsQuerySchema = z.object({
 
 /* Storefront reads (Phase B) */
 
+export const STOREFRONT_SORT_OPTIONS = [
+  "newest",
+  "price-asc",
+  "price-desc",
+  "relevance",
+] as const;
+
+export type StorefrontSort = (typeof STOREFRONT_SORT_OPTIONS)[number];
+
+export const storefrontSortSchema = z.enum(STOREFRONT_SORT_OPTIONS);
+
 export const storefrontListQuerySchema = z.object({
   // DEC-011 search over product name + description. Trimmed so blank or
   // whitespace-only input collapses to "" — the service treats that as "no
@@ -75,6 +86,7 @@ export const storefrontListQuerySchema = z.object({
     .enum(["true", "false"])
     .transform((value) => value === "true")
     .optional(),
+  sort: storefrontSortSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(24),
 });

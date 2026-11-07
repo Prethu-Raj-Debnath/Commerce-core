@@ -1,6 +1,10 @@
 import { z } from "zod";
 
-import { storefrontListQuerySchema } from "@/modules/catalog/validation";
+import {
+  storefrontListQuerySchema,
+  storefrontSortSchema,
+  type StorefrontSort,
+} from "@/modules/catalog/validation";
 
 /**
  * Storefront filter URL semantics, shared by `/products` and
@@ -31,6 +35,8 @@ export type FilterValues = {
   minPrice?: string;
   maxPrice?: string;
   inStock?: "true" | "false";
+  sort?: StorefrontSort;
+  q?: string;
 };
 
 /** The catalog contract's units (integer minor units, string availability —
@@ -40,6 +46,8 @@ export type ServiceFilters = {
   minPrice?: number;
   maxPrice?: number;
   inStock?: "true" | "false";
+  sort?: StorefrontSort;
+  q?: string;
 };
 
 export type ResolvedFilters = {
@@ -126,6 +134,34 @@ export function resolveFilters(
     }
   }
 
+  const sortParam = rawValue(searchParams, "sort");
+  if (sortParam.invalid) {
+    ignored = true;
+  } else if (sortParam.raw !== undefined) {
+    const parsed = storefrontSortSchema.safeParse(sortParam.raw);
+    if (parsed.success) {
+      values.sort = parsed.data;
+      service.sort = parsed.data;
+    } else {
+      ignored = true;
+    }
+  }
+
+  const qParam = rawValue(searchParams, "q");
+  if (qParam.invalid) {
+    ignored = true;
+  } else if (qParam.raw !== undefined) {
+    const parsed = storefrontListQuerySchema
+      .pick({ q: true })
+      .safeParse({ q: qParam.raw });
+    if (parsed.success && parsed.data.q) {
+      values.q = parsed.data.q;
+      service.q = parsed.data.q;
+    } else {
+      ignored = true;
+    }
+  }
+
   const contradictoryRange =
     service.minPrice !== undefined &&
     service.maxPrice !== undefined &&
@@ -139,7 +175,9 @@ export function hasActiveFilters(values: FilterValues): boolean {
     values.categorySlug !== undefined ||
     values.minPrice !== undefined ||
     values.maxPrice !== undefined ||
-    values.inStock !== undefined
+    values.inStock !== undefined ||
+    values.sort !== undefined ||
+    values.q !== undefined
   );
 }
 
@@ -159,6 +197,12 @@ export function filterLinkParams(
   }
   if (values.inStock !== undefined) {
     params.inStock = values.inStock;
+  }
+  if (values.sort !== undefined) {
+    params.sort = values.sort;
+  }
+  if (values.q !== undefined) {
+    params.q = values.q;
   }
   return params;
 }
@@ -187,6 +231,9 @@ export function FilterForm({
       aria-label="Filter products"
       className="flex flex-wrap items-end gap-3"
     >
+      {values.q !== undefined && (
+        <input type="hidden" name="q" value={values.q} />
+      )}
       {categories && (
         <div className="flex flex-col gap-1">
           <label htmlFor="filter-category" className="text-sm font-medium">
@@ -252,6 +299,25 @@ export function FilterForm({
           <option value="">Any</option>
           <option value="true">In stock</option>
           <option value="false">Out of stock</option>
+        </select>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="filter-sort" className="text-sm font-medium">
+          Sort
+        </label>
+        <select
+          id="filter-sort"
+          name="sort"
+          defaultValue={values.sort ?? ""}
+          className="rounded-md border bg-background px-3 py-2 text-sm"
+        >
+          <option value="">
+            {values.q ? "Default (relevance)" : "Default"}
+          </option>
+          <option value="newest">Newest</option>
+          <option value="price-asc">Price: Low to high</option>
+          <option value="price-desc">Price: High to low</option>
+          <option value="relevance">Relevance</option>
         </select>
       </div>
       <button
