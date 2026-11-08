@@ -46,12 +46,9 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 
 ## Phase D — Admin
 
-* Dashboard overview (basic)
-* Product CRUD
-* Category management (collections deferred to Enhancement Backlog — see DEC-040)
-* Inventory management
-* Order management
-* Customer list
+**Status:** complete — dashboard overview (basic), product CRUD, category
+management (collections deferred to Enhancement Backlog — see DEC-040),
+inventory management, order management, customer list.
 
 **At the end of Phase D, Commerce-Core is a real, deployable, demoable store.** This is the checkpoint to polish, document, and present — not a placeholder on the way to somewhere else.
 
@@ -61,13 +58,20 @@ Must be built, deployed, and functioning end-to-end before any Enhancement Backl
 
 Postponed intentionally. Do not start until Phases A–D are deployed and working end-to-end.
 
-* Collections (curated cross-category product groupings)
-* Coupons and discounts (percentage, fixed amount, expiry, usage limits)
-* Wishlist
-* Basic analytics (totals: orders, revenue, products, customers — no charts, no dashboards)
-* Homepage content management
-* Advanced filtering/sorting combinations
-* Media management UI (vs. direct Cloudinary usage)
+### Stage 1
+
+* Storefront product sorting — done (DEC-043)
+* Collections (curated cross-category product groupings) — done (DEC-044, DEC-045, DEC-046)
+* Homepage content management — done (DEC-047)
+* Basic analytics (totals: orders, revenue, products, customers — no charts, no dashboards) — done (DEC-048)
+* Option filters — pending (not started; Step 1b)
+
+### Stage 2 (deferred)
+
+* Coupons and discounts (percentage, fixed amount, expiry, usage limits) — deferred: complexity.
+* Wishlist — deferred: low priority.
+* Media management UI (vs. direct Cloudinary usage) — deferred: not critical for now.
+* Redis-based caching and rate limiting — deferred: extra infrastructure/dependency (DEC-013).
 
 ---
 

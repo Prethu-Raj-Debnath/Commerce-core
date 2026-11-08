@@ -1573,7 +1573,8 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   - **Null `paid_at` policy:** `orders.paid_at` is nullable in the schema, but
     the only production transition into a money-collected status
     (`markOrderPaid`) sets `paid_at` atomically with `status`. A live-data
-    check found no money-collected rows with `null paid_at`. Windowed sales
+    check on the development database branch found no money-collected rows
+    with `null paid_at`; production was not checked. Windowed sales
     explicitly require `paid_at IS NOT NULL`; they never fall back to
     `created_at`, because payment time is the event being measured. The
     existing `totalPaidRevenue` remains status-based and unchanged.

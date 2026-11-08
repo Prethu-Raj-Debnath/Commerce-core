@@ -4,8 +4,12 @@ Commerce-Core is a production-oriented e-commerce foundation for small and
 medium-sized businesses. It is being built as a modular Next.js application
 with PostgreSQL as its single database.
 
-Phases A (Foundation), B (Storefront), and C (Commerce) are implemented. The
-next phase is Phase D (Admin). Product scope, architecture, and accepted
+Phases A (Foundation), B (Storefront), C (Commerce), and D (Admin) are
+implemented, and Enhancement Backlog Stage 1 is implemented (storefront product
+sorting, collections, homepage content management, basic admin analytics —
+DEC-043 to DEC-048). What remains: Enhancement Backlog option filters
+(pending) and Stage 2 items deferred (rate limiting, Redis caching, media
+management UI, wishlist, coupons). Product scope, architecture, and accepted
 decisions are documented in [`docs/`](docs/).
 
 ## Local development
