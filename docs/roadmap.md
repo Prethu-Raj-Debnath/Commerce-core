@@ -44,7 +44,7 @@
 - Collections (complete — Step 2A backend: DEC-044, DEC-045; Step 2B admin UI and storefront pages: DEC-046)
 - Coupons and discounts
 - Wishlist
-- Basic analytics (orders, revenue, products, customers)
+- Basic analytics (complete — Step 4 totals-only admin dashboard metrics: DEC-048)
 - Homepage content management (complete — DEC-047)
 - Advanced filtering/sorting (Step 1a: storefront product sorting complete — DEC-043)
 - Media management UI

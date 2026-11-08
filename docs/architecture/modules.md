@@ -342,7 +342,8 @@ doing one job, calling almost nothing. That asymmetry is intentional and
 worth checking against your own intuition for the system before it's
 frozen.
 
-**Open question still unresolved:** does Admin deserve any owned data once
-analytics (Enhancement Backlog) exists, or does it stay a pure
-orchestration layer indefinitely? Not urgent — Admin isn't built until
-Phase D — but worth deciding before Phase D starts, not during it.
+**Resolved (DEC-048):** Admin analytics are read-only aggregate queries over
+Catalog, Orders, Authentication/Customers, and Inventory. Admin still owns no
+tables and adds no analytics state, cache, or rollup store — it remains a pure
+orchestration/read layer. Revisit only if a concrete requirement (for
+example, historical trends or cross-instance caching) demands owned data.

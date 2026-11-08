@@ -37,13 +37,12 @@ const STATUS_STYLES: Record<string, string> = {
   cancelled: "bg-rose-100 text-rose-800",
 };
 
-function MetricCard({
-  label,
-  value,
-}: {
+type MetricCardValue = {
   label: string;
   value: string | number;
-}) {
+};
+
+function MetricCard({ label, value }: MetricCardValue) {
   return (
     <div className="rounded-lg border bg-card p-4 shadow-sm">
       <p className="text-sm font-medium text-muted-foreground">{label}</p>
@@ -52,6 +51,36 @@ function MetricCard({
       </p>
     </div>
   );
+}
+
+function MetricGroup({
+  id,
+  title,
+  cards,
+}: {
+  id: string;
+  title: string;
+  cards: MetricCardValue[];
+}) {
+  return (
+    <section aria-labelledby={`${id}-heading`} className="space-y-3">
+      <h2
+        id={`${id}-heading`}
+        className="text-lg font-semibold tracking-tight text-foreground"
+      >
+        {title}
+      </h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map((card) => (
+          <MetricCard key={card.label} label={card.label} value={card.value} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function formatAverageOrderValue(value: number | null): string {
+  return value === null ? "—" : formatPrice(value);
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -63,31 +92,6 @@ function StatusBadge({ status }: { status: string }) {
     >
       {STATUS_LABELS[status] ?? status}
     </span>
-  );
-}
-
-function MetricCards({ metrics }: { metrics: AdminDashboardMetrics }) {
-  const cards: { label: string; value: string | number }[] = [
-    {
-      label: "Total Paid Revenue",
-      value: formatPrice(metrics.totalPaidRevenue),
-    },
-    { label: "Total Orders", value: metrics.totalOrderCount },
-    { label: "Pending Orders", value: metrics.statusCounts.pending },
-    {
-      label: "Paid / Awaiting Shipment",
-      value: metrics.statusCounts.paid,
-    },
-    { label: "Shipped", value: metrics.statusCounts.shipped },
-    { label: "Delivered", value: metrics.statusCounts.delivered },
-  ];
-
-  return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map((card) => (
-        <MetricCard key={card.label} label={card.label} value={card.value} />
-      ))}
-    </div>
   );
 }
 
@@ -241,7 +245,7 @@ function RecentOrdersSection({
 }
 
 /**
- * Admin dashboard overview (DEC-040).
+ * Admin dashboard overview (DEC-040, DEC-048).
  *
  * Guarded independently by `authorizeAdminPage` to prevent concurrent child
  * query execution when unauthorized (DEC-040). Reads metrics directly from the
@@ -256,6 +260,75 @@ export default async function AdminDashboardPage() {
 
   const metrics = await getAdminDashboardMetrics();
 
+  const salesCards: MetricCardValue[] = [
+    {
+      label: "Revenue (incl. shipping) — Last 7 days",
+      value: formatPrice(metrics.sales.last7Days.revenue),
+    },
+    {
+      label: "Orders — Last 7 days",
+      value: metrics.sales.last7Days.orderCount,
+    },
+    {
+      label: "Average Order Value — Last 7 days",
+      value: formatAverageOrderValue(metrics.sales.last7Days.averageOrderValue),
+    },
+    {
+      label: "Revenue (incl. shipping) — Last 30 days",
+      value: formatPrice(metrics.sales.last30Days.revenue),
+    },
+    {
+      label: "Orders — Last 30 days",
+      value: metrics.sales.last30Days.orderCount,
+    },
+    {
+      label: "Average Order Value — Last 30 days",
+      value: formatAverageOrderValue(metrics.sales.last30Days.averageOrderValue),
+    },
+    {
+      label: "Total Paid Revenue (incl. shipping)",
+      value: formatPrice(metrics.sales.allTime.revenue),
+    },
+    {
+      label: "Orders — All time",
+      value: metrics.sales.allTime.orderCount,
+    },
+    {
+      label: "Average Order Value — All time",
+      value: formatAverageOrderValue(metrics.sales.allTime.averageOrderValue),
+    },
+  ];
+
+  const orderCards: MetricCardValue[] = [
+    { label: "Total Orders", value: metrics.totalOrderCount },
+    { label: "Pending Orders", value: metrics.statusCounts.pending },
+    {
+      label: "Paid / Awaiting Shipment",
+      value: metrics.statusCounts.paid,
+    },
+    { label: "Shipped", value: metrics.statusCounts.shipped },
+    { label: "Delivered", value: metrics.statusCounts.delivered },
+  ];
+
+  const customerCards: MetricCardValue[] = [
+    { label: "Total Customers", value: metrics.customers.total },
+    {
+      label: "New Customers (7 days)",
+      value: metrics.customers.newLast7Days,
+    },
+    {
+      label: "New Customers (30 days)",
+      value: metrics.customers.newLast30Days,
+    },
+  ];
+
+  const catalogCards: MetricCardValue[] = [
+    { label: "Total Products", value: metrics.catalog.total },
+    { label: "Published Products", value: metrics.catalog.published },
+    { label: "Draft Products", value: metrics.catalog.draft },
+    { label: "Disabled Products", value: metrics.catalog.disabled },
+  ];
+
   return (
     <div className="space-y-8">
       <header>
@@ -267,15 +340,10 @@ export default async function AdminDashboardPage() {
         </p>
       </header>
 
-      <section aria-labelledby="metrics-heading" className="space-y-3">
-        <h2
-          id="metrics-heading"
-          className="text-lg font-semibold tracking-tight text-foreground"
-        >
-          Overview
-        </h2>
-        <MetricCards metrics={metrics} />
-      </section>
+      <MetricGroup id="sales" title="Sales" cards={salesCards} />
+      <MetricGroup id="orders" title="Orders" cards={orderCards} />
+      <MetricGroup id="customers" title="Customers" cards={customerCards} />
+      <MetricGroup id="catalog" title="Catalog" cards={catalogCards} />
 
       <LowStockSection variants={metrics.lowStockVariants} />
       <RecentOrdersSection orders={metrics.recentOrders} />

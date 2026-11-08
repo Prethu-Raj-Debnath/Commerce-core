@@ -13,7 +13,13 @@ vi.mock("@/lib/auth", () => ({
 
 import AdminDashboardPage from "@/app/(admin)/admin/page";
 import { db } from "@/lib/db/client";
-import { inventory, orders, products, variants } from "@/lib/db/schema";
+import {
+  inventory,
+  orders,
+  products,
+  users,
+  variants,
+} from "@/lib/db/schema";
 import { formatPrice } from "@/lib/utils";
 import { getAdminDashboardMetrics } from "@/modules/admin/services/dashboard-service";
 import { resetDatabase } from "@/test/db";
@@ -71,26 +77,41 @@ async function insertOrder(
   options: {
     status: OrderStatus;
     total?: number;
+    subtotal?: number;
+    shippingTotal?: number;
     email?: string;
     createdAt?: Date;
+    paidAt?: Date;
   },
 ) {
   const label = `dash-order-${++sequence}`;
-  const total = options.total ?? 1000;
+  const subtotal = options.subtotal ?? options.total ?? 1000;
+  const shippingTotal = options.shippingTotal ?? 0;
+  const total = options.total ?? subtotal + shippingTotal;
+  const moneyCollected =
+    options.status === "paid" ||
+    options.status === "shipped" ||
+    options.status === "delivered";
+  // Money-collected orders always carry paid_at in the real application
+  // (markOrderPaid sets status and paid_at atomically).
+  const paidAt =
+    options.paidAt ??
+    (moneyCollected ? (options.createdAt ?? new Date()) : undefined);
 
   const [order] = await db
     .insert(orders)
     .values({
       email: options.email ?? `${label}@example.com`,
       status: options.status,
-      subtotal: total,
-      shipping_total: 0,
+      subtotal,
+      shipping_total: shippingTotal,
       total,
       shipping_name: "Dashboard Buyer",
       shipping_line1: "1 Admin Street",
       shipping_city: "London",
       shipping_postal_code: "SW1A 1AA",
       shipping_country: "GB",
+      ...(paidAt ? { paid_at: paidAt } : {}),
       ...(options.createdAt ? { created_at: options.createdAt } : {}),
     })
     .returning({
@@ -179,6 +200,22 @@ describe("getAdminDashboardMetrics — order aggregation", () => {
       delivered: 0,
       cancelled: 0,
     });
+    expect(metrics.sales).toEqual({
+      last7Days: { revenue: 0, orderCount: 0, averageOrderValue: null },
+      last30Days: { revenue: 0, orderCount: 0, averageOrderValue: null },
+      allTime: { revenue: 0, orderCount: 0, averageOrderValue: null },
+    });
+    expect(metrics.customers).toEqual({
+      total: 0,
+      newLast7Days: 0,
+      newLast30Days: 0,
+    });
+    expect(metrics.catalog).toEqual({
+      total: 0,
+      published: 0,
+      draft: 0,
+      disabled: 0,
+    });
     expect(metrics.lowStockVariants).toEqual([]);
     expect(metrics.recentOrders).toEqual([]);
   });
@@ -266,6 +303,208 @@ describe("getAdminDashboardMetrics — recent orders", () => {
   });
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NOW = new Date("2026-06-15T12:00:00.000Z");
+const SEVEN_DAYS_AGO = new Date(NOW.getTime() - 7 * DAY_MS);
+const THIRTY_DAYS_AGO = new Date(NOW.getTime() - 30 * DAY_MS);
+
+describe("getAdminDashboardMetrics — sales windows", () => {
+  it("uses rolling windows with inclusive cutoffs and excludes non-sales statuses", async () => {
+    await insertOrder({
+      status: "paid",
+      subtotal: 1000,
+      shippingTotal: 250,
+      paidAt: new Date(NOW.getTime() - DAY_MS),
+    });
+    await insertOrder({
+      status: "paid",
+      subtotal: 2000,
+      paidAt: SEVEN_DAYS_AGO,
+    });
+    await insertOrder({
+      status: "shipped",
+      subtotal: 3000,
+      shippingTotal: 500,
+      paidAt: new Date(SEVEN_DAYS_AGO.getTime() - 1),
+    });
+    await insertOrder({
+      status: "delivered",
+      subtotal: 4000,
+      paidAt: THIRTY_DAYS_AGO,
+    });
+    await insertOrder({
+      status: "paid",
+      subtotal: 5000,
+      paidAt: new Date(THIRTY_DAYS_AGO.getTime() - 1),
+    });
+    await insertOrder({ status: "pending", total: 9000 });
+    await insertOrder({ status: "cancelled", total: 9000 });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    // A (1250) + B (2000), boundary included.
+    expect(metrics.sales.last7Days).toEqual({
+      revenue: 3250,
+      orderCount: 2,
+      averageOrderValue: 1625,
+    });
+    // A + B + C (3500) + D (4000), boundary included.
+    expect(metrics.sales.last30Days).toEqual({
+      revenue: 10750,
+      orderCount: 4,
+      averageOrderValue: 2687.5,
+    });
+    // All money-collected orders, including the one outside both windows.
+    expect(metrics.sales.allTime).toEqual({
+      revenue: 15750,
+      orderCount: 5,
+      averageOrderValue: 3150,
+    });
+
+    // Existing metrics keep their original meaning and shape.
+    expect(metrics.totalPaidRevenue).toBe(15750);
+    expect(metrics.totalOrderCount).toBe(7);
+    expect(metrics.statusCounts).toEqual({
+      pending: 1,
+      paid: 3,
+      shipped: 1,
+      delivered: 1,
+      cancelled: 1,
+    });
+  });
+
+  it("returns null average order value when a window has no sales", async () => {
+    await insertOrder({ status: "pending", total: 9000 });
+    await insertOrder({ status: "cancelled", total: 9000 });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    expect(metrics.sales.last7Days).toEqual({
+      revenue: 0,
+      orderCount: 0,
+      averageOrderValue: null,
+    });
+    expect(metrics.sales.last30Days).toEqual({
+      revenue: 0,
+      orderCount: 0,
+      averageOrderValue: null,
+    });
+    expect(metrics.sales.allTime).toEqual({
+      revenue: 0,
+      orderCount: 0,
+      averageOrderValue: null,
+    });
+  });
+
+  it("includes shipping in revenue", async () => {
+    await insertOrder({
+      status: "paid",
+      subtotal: 2500,
+      shippingTotal: 500,
+      paidAt: new Date(NOW.getTime() - DAY_MS),
+    });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    expect(metrics.sales.last7Days).toEqual({
+      revenue: 3000,
+      orderCount: 1,
+      averageOrderValue: 3000,
+    });
+    expect(metrics.totalPaidRevenue).toBe(3000);
+  });
+});
+
+describe("getAdminDashboardMetrics — customers", () => {
+  it("counts non-admin customers and applies the same rolling windows", async () => {
+    await db.insert(users).values([
+      {
+        name: "Customer One Day",
+        email: "customer-1d@example.com",
+        role: "customer",
+        createdAt: new Date(NOW.getTime() - DAY_MS),
+      },
+      {
+        name: "Customer At Seven Days",
+        email: "customer-7d@example.com",
+        role: "customer",
+        createdAt: SEVEN_DAYS_AGO,
+      },
+      {
+        name: "Customer Before Seven Days",
+        email: "customer-7d-minus@example.com",
+        role: "customer",
+        createdAt: new Date(SEVEN_DAYS_AGO.getTime() - 1),
+      },
+      {
+        name: "Customer At Thirty Days",
+        email: "customer-30d@example.com",
+        role: "customer",
+        createdAt: THIRTY_DAYS_AGO,
+      },
+      {
+        name: "Customer Before Thirty Days",
+        email: "customer-30d-minus@example.com",
+        role: "customer",
+        createdAt: new Date(THIRTY_DAYS_AGO.getTime() - 1),
+      },
+      {
+        name: "Admin One Day",
+        email: "admin-1d@example.com",
+        role: "admin",
+        createdAt: new Date(NOW.getTime() - DAY_MS),
+      },
+    ]);
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    expect(metrics.customers).toEqual({
+      total: 5,
+      newLast7Days: 2,
+      newLast30Days: 4,
+    });
+  });
+});
+
+describe("getAdminDashboardMetrics — catalog", () => {
+  it("excludes soft-deleted products and treats disabled as an independent flag", async () => {
+    await db.insert(products).values([
+      {
+        name: "Published Product",
+        slug: "published-product",
+        status: "published",
+      },
+      { name: "Draft Product", slug: "draft-product", status: "draft" },
+      {
+        name: "Disabled Published Product",
+        slug: "disabled-published-product",
+        status: "published",
+        is_disabled: true,
+      },
+      {
+        name: "Disabled Draft Product",
+        slug: "disabled-draft-product",
+        status: "draft",
+        is_disabled: true,
+      },
+      {
+        name: "Soft-Deleted Product",
+        slug: "soft-deleted-product",
+        deleted_at: new Date(NOW.getTime() - DAY_MS),
+      },
+    ]);
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    expect(metrics.catalog).toEqual({
+      total: 4,
+      published: 2,
+      draft: 2,
+      disabled: 2,
+    });
+  });
+});
+
 describe("AdminDashboardPage — admin rendering", () => {
   it("renders metric cards, low-stock inventory, and recent orders", async () => {
     const paid = await insertOrder({
@@ -310,6 +549,20 @@ describe("AdminDashboardPage — admin rendering", () => {
     expect(html).toContain("Shipped");
     expect(html).toContain("Delivered");
 
+    expect(html).toContain("Sales");
+    expect(html).toContain("Last 7 days");
+    expect(html).toContain("Last 30 days");
+    expect(html).toContain("All time");
+    expect(html).toContain("Revenue (incl. shipping)");
+    expect(html).toContain("Average Order Value");
+    expect(html).toContain("Total Customers");
+    expect(html).toContain("New Customers (7 days)");
+    expect(html).toContain("New Customers (30 days)");
+    expect(html).toContain("Total Products");
+    expect(html).toContain("Published Products");
+    expect(html).toContain("Draft Products");
+    expect(html).toContain("Disabled Products");
+
     expect(html).toContain("Low-Stock Inventory");
     expect(html).toContain("LOW-SKU-1");
     expect(html).toContain("Low Stock Widget");
@@ -338,6 +591,7 @@ describe("AdminDashboardPage — admin rendering", () => {
 
     expect(html).toContain("All stock levels are healthy.");
     expect(html).toContain("No orders yet.");
+    expect(html).toContain("—");
   });
 });
 

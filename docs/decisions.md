@@ -1517,3 +1517,94 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   deployments, safe URL guarantees, and instant storefront reflection. The home page remains fast
   with bounded query counts and deterministic fallbacks.
 - **Status:** accepted
+
+---
+
+## DEC-048: Basic admin analytics — totals only, rolling windows, read-only ownership
+
+- **Date:** 2026-11-08
+- **Context:** Enhancement Backlog Step 4 requires basic admin analytics.
+  `scope.md` limits this step to totals — no charts, graphing libraries,
+  exports, per-product reports, or top-sellers. The existing dashboard already
+  shows status-based order totals, low-stock inventory, and recent orders; the
+  new metrics must extend it without changing or duplicating those.
+- **Chosen:**
+  - **Money-collected statuses:** `paid`, `shipped`, `delivered` — the exact
+    set from `orderStatusEnum`. `pending` and `cancelled` are payment attempts,
+    not sales. `expired` is a `payment_status`, not an order status, and is
+    therefore not part of this definition.
+  - **Revenue:** `SUM(orders.total)` in integer minor units, counted by
+    `orders.paid_at`. `orders.total` includes shipping by schema invariant
+    (`total = subtotal + shipping_total`), so revenue is labelled
+    “Revenue (incl. shipping)” in the UI. All amounts stay in minor units in
+    the service; only the UI formats them via `formatPrice`.
+  - **Windows:** rolling from `now`, inclusive lower bound — last 7 days is
+    `paid_at >= now - 7 days`, last 30 days is `paid_at >= now - 30 days`,
+    all time is every money-collected row with a non-null `paid_at`. No
+    calendar bucketing, day boundaries, timezone conversion, or DST handling.
+  - **Order count:** the same status and window filters as revenue.
+  - **Average order value (AOV):** `revenue / orderCount` in minor units;
+    `null` when `orderCount` is 0, so the service never divides by zero. AOV
+    may be fractional and is rounded only by the display formatter.
+  - **Customers:** total registered customers is `users.role = 'customer'`
+    (admins excluded); new customers use `users.created_at >= now - 7/30 days`
+    with the same inclusive rolling windows. This reads the `users` table
+    because Customers owns no tables in V1 (`modules.md`); Admin already
+    depends on Authentication & Access, and the existing dashboard service
+    reads module tables directly.
+  - **Catalog:** all counts exclude soft-deleted products
+    (`deleted_at IS NULL`). Total is every remaining product; published and
+    draft use `products.status`; disabled uses `products.is_disabled`.
+    `disabled` is an independent flag (DEC-015), so a disabled product is also
+    counted in published or draft as applicable.
+  - **Deterministic tests:** `getAdminDashboardMetrics(executor = db, now = new
+    Date())` accepts an injectable `now`; the executor stays first so existing
+    callers/tests are unchanged.
+  - **Query shape:** one aggregate query over `orders` supplies every
+    order-based number (existing totals plus all three sales windows) using
+    `FILTER` clauses. Customers and catalog each use one aggregate query.
+    Low-stock inventory and recent orders keep their existing queries. This
+    avoids multiplying Neon round trips per metric/window.
+  - **Ownership:** Admin remains a read-only orchestrator and owns no tables.
+    Analytics are derived at read time from Orders, Customers, and Catalog
+    data; no analytics table, counter cache, materialized view, or scheduled
+    aggregation is introduced. This resolves the open question in
+    `modules.md`.
+  - **Null `paid_at` policy:** `orders.paid_at` is nullable in the schema, but
+    the only production transition into a money-collected status
+    (`markOrderPaid`) sets `paid_at` atomically with `status`. A live-data
+    check found no money-collected rows with `null paid_at`. Windowed sales
+    explicitly require `paid_at IS NOT NULL`; they never fall back to
+    `created_at`, because payment time is the event being measured. The
+    existing `totalPaidRevenue` remains status-based and unchanged.
+  - **No charts / no top-sellers / no exports:** totals only, per `scope.md`.
+    They would add a dependency, UI surface, and product-attribution decisions
+    without a current requirement.
+- **Rejected alternatives:**
+  - Charting or dashboard libraries — out of scope for this step and add
+    client bundle/dependency weight for information the totals already convey.
+  - Per-product, per-category, or top-seller reports — require
+    `order_items` grouping and decisions about variant/refund/partial-period
+    attribution that are not in scope.
+  - Separate aggregate queries per window — more Neon round trips for data
+    one `FILTER`-based aggregate can return.
+  - Calendar-day or timezone-based windows — the requirement is explicitly
+    rolling; calendar buckets introduce timezone/DST policy with no current
+    consumer.
+  - Using `created_at` as the revenue date — an order can be created long
+    before payment; `paid_at` is the moment money was collected.
+  - A persisted analytics table, counter cache, or materialized view — a second
+    source of truth and write-path complexity with no measured scalability
+    need at SMB scale.
+  - Counting pending/cancelled orders as sales — they are attempts, and would
+    overstate revenue.
+- **Implications:** Metric definitions now live in `dashboard-service.ts` and
+  this decision; future analytics work must reuse them rather than redefining
+  “revenue” or “customer”. The orders aggregate has no supporting
+  `(status, paid_at)` index today (only user/cart indexes exist), so it scans
+  `orders`; that is a reported finding, not fixed here under the
+  no-schema-change constraint. AOV is fractional in the service and formatted
+  only at the edge. `orders.paid_at` is not schema-enforced as non-null for
+  money-collected statuses; if another write path is ever added, enforce the
+  invariant (constraint or guarded write) before relying on analytics.
+- **Status:** accepted
