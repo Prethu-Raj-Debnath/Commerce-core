@@ -54,27 +54,7 @@ export function isValidCtaHref(href: string): boolean {
 const uuidSchema = z.string().uuid("Invalid collection ID.");
 
 export const updateHomepageSchema = z
-  .preprocess((val) => {
-    if (typeof val !== "object" || val === null) return val;
-    const obj = val as Record<string, unknown>;
-    return {
-      heading: obj.heading ?? obj.hero_heading ?? obj.heroHeading,
-      subheading:
-        obj.subheading !== undefined
-          ? obj.subheading
-          : obj.hero_subheading !== undefined
-            ? obj.hero_subheading
-            : obj.heroSubheading,
-      ctaLabel: obj.ctaLabel !== undefined ? obj.ctaLabel : obj.cta_label,
-      ctaHref: obj.ctaHref !== undefined ? obj.ctaHref : obj.cta_href,
-      collectionIds:
-        obj.collectionIds !== undefined
-          ? obj.collectionIds
-          : obj.featuredCollectionIds !== undefined
-            ? obj.featuredCollectionIds
-            : obj.collection_ids,
-    };
-  }, z.object({
+  .object({
     heading: z
       .string()
       .trim()
@@ -109,7 +89,7 @@ export const updateHomepageSchema = z
       )
       .optional()
       .default([]),
-  }))
+  })
   .refine(
     (data) => {
       const hasLabel = Boolean(data.ctaLabel);

@@ -323,22 +323,28 @@ describe("updateHomepageSchema", () => {
     ).toBe(false);
   });
 
-  it("supports snake_case and alternative field names via preprocessing", () => {
+  it("enforces camelCase API contract (heading, subheading, ctaLabel, ctaHref, collectionIds)", () => {
     const res = updateHomepageSchema.safeParse({
-      hero_heading: "Preprocessed Heading",
-      hero_subheading: "Preprocessed Subheading",
-      cta_label: "Preprocessed CTA",
-      cta_href: "/preprocessed",
-      featuredCollectionIds: [validUuid1],
+      heading: "CamelCase Heading",
+      subheading: "CamelCase Subheading",
+      ctaLabel: "CamelCase CTA",
+      ctaHref: "/camel-case",
+      collectionIds: [validUuid1],
     });
 
     expect(res.success).toBe(true);
     if (res.success) {
-      expect(res.data.heading).toBe("Preprocessed Heading");
-      expect(res.data.subheading).toBe("Preprocessed Subheading");
-      expect(res.data.ctaLabel).toBe("Preprocessed CTA");
-      expect(res.data.ctaHref).toBe("/preprocessed");
+      expect(res.data.heading).toBe("CamelCase Heading");
+      expect(res.data.subheading).toBe("CamelCase Subheading");
+      expect(res.data.ctaLabel).toBe("CamelCase CTA");
+      expect(res.data.ctaHref).toBe("/camel-case");
       expect(res.data.collectionIds).toEqual([validUuid1]);
     }
+
+    // snake_case aliases are not recognized as required heading
+    const snakeRes = updateHomepageSchema.safeParse({
+      hero_heading: "Preprocessed Heading",
+    });
+    expect(snakeRes.success).toBe(false);
   });
 });
