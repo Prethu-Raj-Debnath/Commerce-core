@@ -45,7 +45,7 @@
 - Coupons and discounts
 - Wishlist
 - Basic analytics (orders, revenue, products, customers)
-- Homepage content management
+- Homepage content management (complete — DEC-047)
 - Advanced filtering/sorting (Step 1a: storefront product sorting complete — DEC-043)
 - Media management UI
 - Redis-based caching and rate limiting (post-Core engineering enhancement — DEC-013)

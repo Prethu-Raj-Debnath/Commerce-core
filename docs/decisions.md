@@ -1450,3 +1450,70 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 - **Implications:** Merchandisers have an intuitive, accessible curation tool in the admin panel.
   Storefront shoppers experience curated product displays with clean SEO and stable navigation.
 - **Status:** accepted
+
+---
+
+## DEC-047: Content module ownership, singleton homepage schema, and safe storefront presentation
+
+- **Date:** 2026-11-08
+- **Context:** Enhancement Backlog Step 3 introduces admin-editable homepage content.
+  The storefront home page previously relied on static copy hardcoded from `siteConfig`
+  (DEC-020). Store operators require the ability to customize the hero banner heading,
+  subheading, and call-to-action (CTA) link, as well as curate a prioritized list of
+  featured collections displayed prominently on the home page. We must decide module
+  ownership, table structure, transaction semantics, URL security policies, collection
+  limits, and why complex CMS abstractions or image uploads are rejected.
+- **Chosen:**
+  - Content module ownership:
+    - A dedicated, lightweight `content` domain module (`src/modules/content/`) owns
+      storefront editorial copy and homepage merchandising.
+    - Admin orchestrates Content through thin Route Handlers (`GET` and `PUT /api/admin/homepage`),
+      maintaining the rule that Admin owns no domain data itself.
+    - Content depends on Catalog strictly through Catalog's existing public service interfaces
+      (`listCollectionsAdmin`, `assertCollectionExists`, `listPublishedCollections`,
+      `listStorefrontProducts`); it never issues raw database queries against Catalog tables.
+  - Data model & constraints:
+    - `homepage_content` table: enforced singleton via smallint primary key `id DEFAULT 1`
+      with a CHECK constraint `id = 1`. Contains `hero_heading` (text, not null),
+      `hero_subheading` (text, nullable), `cta_label` (text, nullable), `cta_href` (text, nullable),
+      and `updated_at`. A table-level CHECK constraint guarantees `cta_label` and `cta_href`
+      are either both null or both non-null.
+    - `homepage_featured_collections` table: composite association with `collection_id`
+      (primary key, FK -> `collections.id` ON DELETE CASCADE) and `sort_order` (integer).
+      Enforced to a maximum of 4 collections at the service validation layer.
+  - Defaults fallback & non-breaking storefront behavior:
+    - When no database row exists in `homepage_content`, `getHomepageContentAdmin()` and
+      `getHomepageForStorefront()` fall back to `siteConfig.name` and `siteConfig.description`.
+    - With no saved row, the storefront home page renders markup character-for-character
+      identical to its original hardcoded state.
+  - URL safety & CTA validation:
+    - `cta_href` strictly allows only relative same-origin paths starting with a single `/`
+      (verified against `safeRedirectTarget`), or external `https://` URLs with a valid hostname.
+    - Input containing whitespace, control characters, protocol-relative syntax (`//...`),
+      `javascript:`, `data:`, `http:`, or backslash evasions is rejected at validation time.
+  - Merchandising curation & presentation:
+    - Atomicity: `updateHomepageContent` updates the singleton row and replaces the featured
+      collection list within a single database transaction (`DELETE` followed by batch `INSERT`).
+    - Collection cap: capped at 4 featured collections to protect storefront latency and maintain
+      a focused editorial layout.
+    - Draft staging vs public display: unpublished collections may be curated by admins
+      (displaying a "Not published" badge in admin), but storefront queries silently filter
+      them out via `listPublishedCollections()`.
+    - Silent empty collection omission: featured collections with 0 purchasable products are
+      silently skipped during storefront rendering, preventing thin/empty sections.
+    - Parallel fetching: storefront product queries for featured collections run in parallel
+      (capped at 4 queries of `pageSize: 8`).
+- **Rejected alternatives:**
+  - CMS / Block / Section builder: rejected under YAGNI and Simplicity First. A generic block
+    tree or CMS creates excessive schema complexity, layout thrashing, and unneeded administrative
+    overhead for SMB operators whose core requirement is simply hero banner copy and featured collections.
+  - Hero image upload: rejected to avoid introducing media asset management pipelines, responsive
+    art direction complexities, and storage dependencies ahead of a dedicated media manager (Enhancement Backlog).
+  - Storing homepage content in a JSON key-value settings table: rejected in favor of an explicit
+    singleton relational table with database-enforced CHECK constraints and typed columns.
+  - Client-side drag-and-drop: rejected in favor of accessible up/down (`↑` / `↓`) buttons,
+    mirroring DEC-046.
+- **Implications:** Merchandisers can update hero banners and highlight collections with zero code
+  deployments, safe URL guarantees, and instant storefront reflection. The home page remains fast
+  with bounded query counts and deterministic fallbacks.
+- **Status:** accepted

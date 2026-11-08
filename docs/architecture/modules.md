@@ -210,7 +210,24 @@ write operations, owns nothing itself.
 
 **Owns:** Nothing.
 
-**Depends on:** Authentication & Access, Catalog, Inventory, Orders, Customers
+**Depends on:** Authentication & Access, Catalog, Inventory, Orders, Customers, Content
+
+---
+
+## Content *(Enhancement Backlog — DEC-047)*
+
+**Purpose:** Manage editorial and merchandised storefront presentation (hero banner and featured collections).
+
+**Responsibilities:**
+- Maintain singleton hero copy (heading, subheading, CTA button)
+- Curate featured collection references and ordering for storefront display
+- Serve aggregated homepage storefront content with fallback defaults
+
+**Owns:** `homepage_content`, `homepage_featured_collections`
+
+**Depends on:** Catalog (reads collections and purchasable products through Catalog's existing services only; never writes to Catalog)
+
+**Called by:** Storefront Home Page (reads), Admin (orchestrates writes)
 
 ---
 
@@ -305,6 +322,7 @@ Payments       depends on: nothing (isolated by design — DEC-002)
 Orders         depends on: nothing (passive data owner)
 Customers      depends on: Authentication & Access
 Notifications  depends on: nothing (receives data from its caller; wraps Resend)
+Content        depends on: Catalog (reads via existing services)
 
 Checkout (orchestrator) depends on:
   Cart, Inventory, Payments, Orders, Notifications
@@ -312,7 +330,7 @@ Checkout (orchestrator) depends on:
   — Shipping is inline (flat rate, not a separate module)
 
 Admin (orchestrator) depends on:
-  Authentication & Access, Catalog, Inventory, Orders, Customers
+  Authentication & Access, Catalog, Inventory, Orders, Customers, Content
 
 Promotions (deferred) depends on: Catalog
   — called by: Checkout, once built

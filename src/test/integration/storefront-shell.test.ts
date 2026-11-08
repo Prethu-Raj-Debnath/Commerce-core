@@ -4,9 +4,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import HomePage from "@/app/(storefront)/page";
 import { SiteHeader } from "@/components/storefront/site-header";
+import { siteConfig } from "@/lib/config/site";
 import { formatPrice } from "@/lib/utils";
 import * as categoryService from "@/modules/catalog/services/category-service";
+import * as collectionService from "@/modules/catalog/services/collection-service";
 import * as productService from "@/modules/catalog/services/product-service";
+import * as homepageService from "@/modules/content/services/homepage-service";
 import { resetDatabase } from "@/test/db";
 
 beforeEach(resetDatabase);
@@ -57,6 +60,49 @@ describe("storefront homepage", () => {
     expect(text).toContain("$25.00");
     expect(text).not.toContain("No products to show yet.");
     expect(text).not.toContain("No categories yet.");
+  });
+
+  it("renders default hero when no homepage row is saved", async () => {
+    const text = renderPage(await HomePage());
+
+    expect(text).toContain(siteConfig.name);
+    expect(text).toContain(siteConfig.description);
+  });
+
+  it("renders custom hero and featured collection rows (DEC-047)", async () => {
+    const col = await collectionService.createCollection({
+      name: "Curated Autumn",
+      slug: "curated-autumn",
+      isPublished: true,
+    });
+    const { product } = await makePublishedProduct(
+      "Autumn Jacket",
+      "autumn-jacket",
+      8900,
+    );
+    await collectionService.setCollectionProducts(col.id, [product.id]);
+
+    await homepageService.updateHomepageContent({
+      heading: "Autumn Collection 2026",
+      subheading: "Handmade warmth for colder months.",
+      ctaLabel: "Shop Autumn",
+      ctaHref: "/collections/curated-autumn",
+      collectionIds: [col.id],
+    });
+
+    const text = renderPage(await HomePage());
+
+    // Custom hero
+    expect(text).toContain("Autumn Collection 2026");
+    expect(text).toContain("Handmade warmth for colder months.");
+    expect(text).toContain("Shop Autumn");
+    expect(text).toContain('href="/collections/curated-autumn"');
+
+    // Featured collection row
+    expect(text).toContain("Curated Autumn");
+    expect(text).toContain("View all →");
+    expect(text).toContain("Autumn Jacket");
+    expect(text).toContain("$89.00");
   });
 });
 

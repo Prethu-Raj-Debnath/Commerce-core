@@ -24,6 +24,7 @@ import {
   pgSequence,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -344,6 +345,53 @@ export const collectionProducts = pgTable(
       table.sort_order,
     ),
     index("collection_products_product_id_idx").on(table.product_id),
+  ],
+);
+
+/**
+ * Homepage content (singleton row).
+ *
+ * Stores hero banner copy and call-to-action button configuration.
+ * Constrained to id = 1 via CHECK constraint.
+ */
+export const homepageContent = pgTable(
+  "homepage_content",
+  {
+    id: smallint("id").primaryKey().default(1),
+    hero_heading: text("hero_heading").notNull(),
+    hero_subheading: text("hero_subheading"),
+    cta_label: text("cta_label"),
+    cta_href: text("cta_href"),
+    updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("homepage_content_singleton", sql`${table.id} = 1`),
+    check(
+      "homepage_content_cta_pair",
+      sql`(${table.cta_label} IS NULL AND ${table.cta_href} IS NULL) OR (${table.cta_label} IS NOT NULL AND ${table.cta_href} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * Homepage featured collections.
+ *
+ * Curated list of collections displayed on the storefront home page.
+ * Enforced to max 4 collections at the service layer.
+ * Cascade deletion when a collection is deleted.
+ */
+export const homepageFeaturedCollections = pgTable(
+  "homepage_featured_collections",
+  {
+    collection_id: uuid("collection_id")
+      .primaryKey()
+      .references(() => collections.id, { onDelete: "cascade" }),
+    sort_order: integer("sort_order").notNull(),
+  },
+  (table) => [
+    index("homepage_featured_collections_sort_order_idx").on(table.sort_order),
   ],
 );
 
@@ -846,9 +894,20 @@ export const productsRelations = relations(products, ({ many }) => ({
   collections: many(collectionProducts),
 }));
 
-export const collectionsRelations = relations(collections, ({ many }) => ({
+export const collectionsRelations = relations(collections, ({ many, one }) => ({
   products: many(collectionProducts),
+  homepageFeatured: one(homepageFeaturedCollections),
 }));
+
+export const homepageFeaturedCollectionsRelations = relations(
+  homepageFeaturedCollections,
+  ({ one }) => ({
+    collection: one(collections, {
+      fields: [homepageFeaturedCollections.collection_id],
+      references: [collections.id],
+    }),
+  }),
+);
 
 export const collectionProductsRelations = relations(
   collectionProducts,

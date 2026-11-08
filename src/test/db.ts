@@ -13,6 +13,8 @@ export async function resetDatabase(): Promise<void> {
       payments,
       order_items,
       orders,
+      homepage_featured_collections,
+      homepage_content,
       cart_items,
       carts,
       variant_option_values,
