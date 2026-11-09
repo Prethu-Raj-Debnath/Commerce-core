@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AccountNav } from "./account-nav";
 import { SearchForm } from "@/components/storefront/search-form";
 import { siteConfig } from "@/lib/config/site";
 import { listCategories } from "@/modules/catalog/services/category-service";
@@ -70,6 +71,7 @@ export async function SiteHeader() {
           >
             Cart
           </Link>
+          {await AccountNav()}
         </div>
       </div>
     </header>

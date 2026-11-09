@@ -10,7 +10,10 @@ export const metadata: Metadata = {
  * Checkout cancel page (DEC-036). Informational only: it must not mutate
  * state. The held reservation is released by the Stripe session-expiry
  * webhook or by a later checkout's supersede, never by this page. No session
- * or database reads happen here, so the page stays static.
+ * or database reads happen here, but the page is rendered inside the
+ * storefront layout whose header reads the session on every request
+ * (components/storefront/account-nav.tsx), so it is request-dynamic in
+ * practice, not static.
  */
 export default function CheckoutCancelPage() {
   return (

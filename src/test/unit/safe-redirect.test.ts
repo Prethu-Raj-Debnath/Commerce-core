@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { safeRedirectTarget } from "@/lib/utils";
+import { safeRedirectTarget, withSafeCallbackUrl } from "@/lib/utils";
 
 const APP_ORIGIN = "http://localhost:3000";
 
@@ -78,5 +78,31 @@ describe("safeRedirectTarget", () => {
         false,
       );
     }
+  });
+});
+
+describe("withSafeCallbackUrl", () => {
+  it("returns the plain path when no callback is present", () => {
+    expect(withSafeCallbackUrl("/sign-up", null)).toBe("/sign-up");
+    expect(withSafeCallbackUrl("/sign-in", undefined)).toBe("/sign-in");
+    expect(withSafeCallbackUrl("/verify-email", "")).toBe("/verify-email");
+  });
+
+  it("carries a validated same-origin path encoded as callbackUrl", () => {
+    expect(withSafeCallbackUrl("/sign-up", "/account")).toBe(
+      "/sign-up?callbackUrl=%2Faccount",
+    );
+    expect(withSafeCallbackUrl("/sign-in", "/products?page=2")).toBe(
+      "/sign-in?callbackUrl=%2Fproducts%3Fpage%3D2",
+    );
+  });
+
+  it("reduces hostile values to / before carrying them", () => {
+    expect(withSafeCallbackUrl("/sign-in", "https://evil.com")).toBe(
+      "/sign-in?callbackUrl=%2F",
+    );
+    expect(withSafeCallbackUrl("/sign-in", "//evil.com")).toBe(
+      "/sign-in?callbackUrl=%2F",
+    );
   });
 });

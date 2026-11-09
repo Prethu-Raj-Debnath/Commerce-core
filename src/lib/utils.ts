@@ -45,3 +45,24 @@ export function safeRedirectTarget(value: string | null | undefined): string {
     return "/"
   }
 }
+
+/**
+ * Attach a validated `callbackUrl` to a same-origin auth-page path.
+ *
+ * When the raw value is absent, the plain path is returned so the destination
+ * keeps its default behavior. When present, `safeRedirectTarget` reduces it to
+ * a same-origin path before it is encoded, so an external or malformed value
+ * can never be carried across the hand-off.
+ */
+export function withSafeCallbackUrl(
+  path: string,
+  rawCallbackUrl: string | null | undefined,
+): string {
+  if (!rawCallbackUrl) {
+    return path
+  }
+  const params = new URLSearchParams({
+    callbackUrl: safeRedirectTarget(rawCallbackUrl),
+  })
+  return `${path}?${params.toString()}`
+}

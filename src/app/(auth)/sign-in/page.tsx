@@ -17,13 +17,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
-import { safeRedirectTarget } from "@/lib/utils";
+import { safeRedirectTarget, withSafeCallbackUrl } from "@/lib/utils";
 
 function SignInForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Middleware appends ?callbackUrl= when it redirects a protected route.
-  const callbackURL = safeRedirectTarget(searchParams.get("callbackUrl"));
+  const rawCallbackUrl = searchParams.get("callbackUrl");
+  const callbackURL = safeRedirectTarget(rawCallbackUrl);
+  const signUpHref = withSafeCallbackUrl("/sign-up", rawCallbackUrl);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -116,7 +118,7 @@ function SignInForm() {
       <CardFooter className="justify-center text-sm text-muted-foreground">
         Don&apos;t have an account?{" "}
         <Link
-          href="/sign-up"
+          href={signUpHref}
           className="ml-1 font-medium text-foreground underline-offset-4 hover:underline"
         >
           Sign up

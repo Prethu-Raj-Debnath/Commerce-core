@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 
 import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,8 +17,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
+import { withSafeCallbackUrl } from "@/lib/utils";
 
-export default function SignUpPage() {
+function SignUpForm() {
+  const searchParams = useSearchParams();
+  const rawCallbackUrl = searchParams.get("callbackUrl");
+  const signInHref = withSafeCallbackUrl("/sign-in", rawCallbackUrl);
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,8 +41,9 @@ export default function SignUpPage() {
       email,
       password,
       // DEC-023: email verification is required; this is where the
-      // verification link lands after the token is consumed.
-      callbackURL: "/verify-email",
+      // verification link lands after the token is consumed. The validated
+      // callbackUrl rides along so verify-email can offer a Continue link.
+      callbackURL: withSafeCallbackUrl("/verify-email", rawCallbackUrl),
     });
 
     setLoading(false);
@@ -60,7 +67,7 @@ export default function SignUpPage() {
           </CardDescription>
         </CardHeader>
         <CardFooter>
-          <Link href="/sign-in" className={buttonVariants({ className: "w-full" })}>
+          <Link href={signInHref} className={buttonVariants({ className: "w-full" })}>
             Go to sign in
           </Link>
         </CardFooter>
@@ -136,10 +143,18 @@ export default function SignUpPage() {
       </CardContent>
       <CardFooter className="justify-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/sign-in" className="ml-1 font-medium text-foreground underline-offset-4 hover:underline">
+        <Link href={signInHref} className="ml-1 font-medium text-foreground underline-offset-4 hover:underline">
           Sign in
         </Link>
       </CardFooter>
     </Card>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense fallback={<p className="text-sm text-muted-foreground">Loading...</p>}>
+      <SignUpForm />
+    </Suspense>
   );
 }
