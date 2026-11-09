@@ -1609,3 +1609,24 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   money-collected statuses; if another write path is ever added, enforce the
   invariant (constraint or guarded write) before relying on analytics.
 - **Status:** accepted
+
+---
+
+## DEC-049: Low-stock dashboard list — purchasable variants at or below threshold, uncapped total reported
+
+- **Date:** 2026-11-08
+- **Context:** No decision recorded what "low stock" means on the admin dashboard, whether a variant without an `inventory` row is listed, how the capped list relates to the total match count, or how the dashboard differs from `/admin/inventory`. Inventory rows are created lazily (`src/modules/inventory/service.ts` header, modules.md), so a variant can legitimately have no row.
+- **Chosen:**
+  - **Definition:** low stock = a purchasable variant (`purchasableCondition()`: `status = 'published'`, `is_disabled = false`, `deleted_at IS NULL` — DEC-015) where `coalesce(inventory.quantity, 0) <= coalesce(inventory.low_stock_threshold, 0)`.
+  - **Missing inventory row:** counts as quantity 0 / threshold 0 and is listed. The query selects from `variants`, inner joins `products`, LEFT JOINs `inventory`; Catalog never writes the `inventory` table.
+  - **Reservations:** `quantity` is already net of reservations (DEC-032: `reserveStock` decrements `inventory.quantity` at order creation; `releaseStock` increments it on cancellation), so nothing is subtracted.
+  - **Capped list vs reported total:** rows are ordered by quantity asc, sku asc, and capped at 10 (`LOW_STOCK_LIMIT`); `lowStockTotal` is the uncapped match count from `(count(*) over ())::int` in the same query — no extra round trip, per the DEC-048 rationale of avoiding multiplied Neon round trips.
+  - **UI:** `LowStockSection` takes a `total` prop; when `total > variants.length` it renders "Showing {n} of {total}." and a "View all low-stock variants" link to `/admin/inventory?lowStock=true`. The existing "View inventory" link to `/admin/inventory` is unchanged.
+  - **Dashboard vs `/admin/inventory`:** the dashboard is purchasable-only; `listAdminInventory` intentionally keeps draft and published products (excluding only soft-deleted ones). The difference is on purpose — draft and disabled products are noise that would crowd the 10 dashboard slots.
+- **Rejected alternatives:**
+  - Subtracting reserved stock — no such field exists; `quantity` is already net of reservations (DEC-032).
+  - Including draft, disabled, or soft-deleted products on the dashboard — noise that crowds the 10 slots.
+  - Creating inventory rows when a variant is created — would make Catalog write Inventory's table and break the documented module boundary (Catalog does not depend on Inventory).
+  - Strict `<` comparison — contradicts `isLowStock` (`src/modules/inventory/service.ts`) and the storefront `lowStock` flag, and contradicts the inventory page.
+- **Implications:** `getAdminDashboardMetrics` and `/admin/inventory` can legitimately show different variant sets; callers must not assume they match. Revisiting the comparison or the draft/disabled exclusion changes the service, `LowStockSection`, and this decision together.
+- **Status:** accepted

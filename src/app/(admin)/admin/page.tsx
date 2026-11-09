@@ -97,8 +97,10 @@ function StatusBadge({ status }: { status: string }) {
 
 function LowStockSection({
   variants,
+  total,
 }: {
   variants: AdminDashboardMetrics["lowStockVariants"];
+  total: number;
 }) {
   return (
     <section aria-labelledby="low-stock-heading" className="space-y-3">
@@ -158,6 +160,18 @@ function LowStockSection({
             </tbody>
           </table>
         </div>
+      )}
+
+      {total > variants.length && (
+        <p className="text-sm text-muted-foreground">
+          Showing {variants.length} of {total}.{" "}
+          <Link
+            href="/admin/inventory?lowStock=true"
+            className="font-medium underline-offset-4 hover:text-foreground hover:underline"
+          >
+            View all low-stock variants
+          </Link>
+        </p>
       )}
     </section>
   );
@@ -345,7 +359,10 @@ export default async function AdminDashboardPage() {
       <MetricGroup id="customers" title="Customers" cards={customerCards} />
       <MetricGroup id="catalog" title="Catalog" cards={catalogCards} />
 
-      <LowStockSection variants={metrics.lowStockVariants} />
+      <LowStockSection
+        variants={metrics.lowStockVariants}
+        total={metrics.lowStockTotal}
+      />
       <RecentOrdersSection orders={metrics.recentOrders} />
     </div>
   );

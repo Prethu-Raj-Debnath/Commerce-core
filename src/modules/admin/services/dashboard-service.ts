@@ -5,7 +5,7 @@
  * authorization. Every admin page guards with `authorizeAdminPage` before
  * calling it, so no admin query runs for an unauthorized visitor.
  */
-import { asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
 import {
@@ -16,6 +16,7 @@ import {
   variants,
 } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
+import { purchasableCondition } from "@/modules/catalog/queries";
 
 export type SalesWindowMetrics = {
   revenue: number;
@@ -56,6 +57,8 @@ export type AdminDashboardMetrics = {
     quantity: number;
     lowStockThreshold: number;
   }[];
+  /** Every variant matching the low-stock rule, not just the capped list. */
+  lowStockTotal: number;
   recentOrders: {
     orderNumber: number;
     email: string;
@@ -141,20 +144,39 @@ export async function getAdminDashboardMetrics(
     .from(products)
     .where(isNull(products.deleted_at));
 
-  const lowStockVariants = await executor
+  // Low stock = purchasable variants whose available quantity is at or below
+  // their threshold. Starts from `variants` and LEFT JOINs `inventory`: rows
+  // are created lazily, so a variant with no row is stock 0 / threshold 0 and
+  // must still be listed (same rule as listAdminInventory). `quantity` is
+  // already net of reservations (DEC-032).
+  const stockQuantity = sql<number>`coalesce(${inventory.quantity}, 0)`;
+  const stockThreshold = sql<number>`coalesce(${inventory.low_stock_threshold}, 0)`;
+
+  const lowStockRows = await executor
     .select({
-      variantId: inventory.variant_id,
+      variantId: variants.id,
       sku: variants.sku,
       productName: products.name,
-      quantity: inventory.quantity,
-      lowStockThreshold: inventory.low_stock_threshold,
+      quantity: stockQuantity,
+      lowStockThreshold: stockThreshold,
+      // Window functions run before LIMIT, so this is the uncapped total.
+      total: sql<number>`(count(*) over ())::int`,
     })
-    .from(inventory)
-    .innerJoin(variants, eq(inventory.variant_id, variants.id))
+    .from(variants)
     .innerJoin(products, eq(variants.product_id, products.id))
-    .where(sql`${inventory.quantity} <= ${inventory.low_stock_threshold}`)
-    .orderBy(asc(inventory.quantity), asc(variants.sku))
+    .leftJoin(inventory, eq(inventory.variant_id, variants.id))
+    .where(and(purchasableCondition(), sql`${stockQuantity} <= ${stockThreshold}`))
+    .orderBy(asc(stockQuantity), asc(variants.sku))
     .limit(LOW_STOCK_LIMIT);
+
+  const lowStockTotal = lowStockRows[0]?.total ?? 0;
+  const lowStockVariants = lowStockRows.map((row) => ({
+    variantId: row.variantId,
+    sku: row.sku,
+    productName: row.productName,
+    quantity: row.quantity,
+    lowStockThreshold: row.lowStockThreshold,
+  }));
 
   const recentOrders = await executor
     .select({
@@ -204,6 +226,7 @@ export async function getAdminDashboardMetrics(
       disabled: catalogStats?.disabled ?? 0,
     },
     lowStockVariants,
+    lowStockTotal,
     recentOrders,
   };
 }
