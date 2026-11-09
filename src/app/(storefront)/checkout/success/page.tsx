@@ -48,6 +48,10 @@ function parseAccessToken(value: string | string[] | undefined): string | null {
  * signed-in owner needs no token. A malformed token is simply ignored. An
  * unknown order and an unauthorized viewer both 404, so the page never reveals
  * which. The order number, token, email, and address are never logged.
+ *
+ * DEC-054 adds a guest-only recovery panel: it says the link was emailed,
+ * suggests bookmarking, points to the uniform lookup page, and offers account
+ * creation with the same address. It never renders the access token.
  */
 export default async function CheckoutSuccessPage({
   searchParams,
@@ -76,6 +80,42 @@ export default async function CheckoutSuccessPage({
       <OrderView order={order} heading="Order received" />
 
       {order.status === "pending" && <OrderStatusRefresher />}
+
+      {userId === null && (
+        <section
+          aria-labelledby="guest-order-recovery-heading"
+          className="space-y-3 rounded-lg border p-4 text-sm"
+        >
+          <h2
+            id="guest-order-recovery-heading"
+            className="text-base font-semibold"
+          >
+            Keep your order link
+          </h2>
+          <p>
+            We sent the order link to the email address you used at checkout.
+          </p>
+          <p>Bookmark this page so you can come back to it.</p>
+          <p>
+            Need the link again?{" "}
+            <Link
+              href="/orders/lookup"
+              className="underline hover:text-foreground"
+            >
+              Find your order
+            </Link>
+            .
+          </p>
+          <p>
+            <Link
+              href="/sign-up?callbackUrl=%2Forders"
+              className="underline hover:text-foreground"
+            >
+              Create an account with this email
+            </Link>
+          </p>
+        </section>
+      )}
 
       <nav className="flex flex-wrap gap-4 text-sm">
         <Link href="/products" className="underline hover:text-foreground">

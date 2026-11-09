@@ -7,6 +7,7 @@ import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
 import { formatPrice } from "@/lib/utils";
 import {
+  claimGuestOrdersByEmail,
   listOrdersForUser,
   type OrderSummary,
 } from "@/modules/orders/services/order-service";
@@ -52,8 +53,17 @@ export default async function OrdersPage() {
     redirect(SIGN_IN_HREF);
   }
 
-  // A guest order is never claimed by an account created later (DEC-034);
-  // history is only orders whose user_id is the signed-in user.
+  // DEC-052: only a verified user-row email may claim matching guest orders.
+  // The flag comes exclusively from `session.user.emailVerified`; provider,
+  // configuration, or anything else is never used as a substitute.
+  if (session.user.emailVerified === true) {
+    await claimGuestOrdersByEmail(db, {
+      userId: session.user.id,
+      email: session.user.email,
+    });
+  }
+
+  // History is only orders whose user_id is the signed-in user.
   const orders = await listOrdersForUser(
     db,
     session.user.id,

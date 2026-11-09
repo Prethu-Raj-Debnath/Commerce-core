@@ -5,7 +5,16 @@
  * complete snapshot. This service stores exactly what it is given and never
  * reads prices or display data from anywhere else.
  */
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 
 import { orderItems, orders } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
@@ -361,6 +370,102 @@ export async function getOrderForViewer(
   return toOrderView(order, await readOrderItems(executor, order.id));
 }
 
+/**
+ * Attach unclaimed guest orders whose email matches the supplied address to
+ * the supplied user (DEC-052).
+ *
+ * Orders must not call Authentication or any other module: the caller decides
+ * whether the identity is trustworthy (under DEC-052, `emailVerified === true`
+ * on the user row) and passes the user id and email. Matching is
+ * case-insensitive because email addresses are. The guest `access_token` is
+ * deliberately untouched, so the previous holder's order link keeps working.
+ *
+ * One statement; returns the number of orders claimed.
+ */
+export async function claimGuestOrdersByEmail(
+  executor: DbExecutor,
+  data: { userId: string; email: string },
+): Promise<number> {
+  const rows = await executor
+    .update(orders)
+    .set({ user_id: data.userId, updated_at: new Date() })
+    .where(
+      and(
+        isNull(orders.user_id),
+        sql`lower(${orders.email}) = lower(${data.email})`,
+      ),
+    )
+    .returning({ id: orders.id });
+
+  return rows.length;
+}
+
+/**
+ * Orders that represent a completed purchase. `pending` and `cancelled` rows
+ * are payment attempts (DEC-034), so they are hidden from history and are not
+ * eligible for a replacement link.
+ */
+const PURCHASED_ORDER_STATUSES = ["paid", "shipped", "delivered"] as const;
+
+export type OrderLinkResend = {
+  orderNumber: number;
+  email: string;
+  accessToken: string;
+};
+
+/** Minutes a guest must wait between replacement links for the same order. */
+export const ORDER_LINK_RESEND_COOLDOWN_MINUTES = 10;
+
+/**
+ * Claim the right to resend one guest order link (DEC-054).
+ *
+ * This is deliberately a single guarded UPDATE: the cooldown check, the status
+ * and email match, and the `link_sent_at` write happen atomically, so
+ * concurrent requests can never both win. `link_sent_at` is set before the
+ * caller sends anything; a failed provider send therefore still consumes the
+ * cooldown, which is preferable to letting one order be hammered.
+ *
+ * Returns the minimum Notifications needs, or null when nothing matched. The
+ * caller (the route handler) is responsible for sending the email; Orders must
+ * not call Notifications. The database clock, not JavaScript time, evaluates
+ * the cooldown. Never log the returned token.
+ */
+export async function requestOrderLinkResend(
+  executor: DbExecutor,
+  data: { orderNumber: number; email: string },
+): Promise<OrderLinkResend | null> {
+  const [row] = await executor
+    .update(orders)
+    .set({ link_sent_at: sql`now()` })
+    .where(
+      and(
+        eq(orders.order_number, data.orderNumber),
+        sql`lower(${orders.email}) = lower(${data.email})`,
+        inArray(orders.status, [...PURCHASED_ORDER_STATUSES]),
+        isNotNull(orders.access_token),
+        sql`(
+          ${orders.link_sent_at} IS NULL
+          OR ${orders.link_sent_at} < now() - interval '${sql.raw(String(ORDER_LINK_RESEND_COOLDOWN_MINUTES))} minutes'
+        )`,
+      ),
+    )
+    .returning({
+      orderNumber: orders.order_number,
+      email: orders.email,
+      accessToken: orders.access_token,
+    });
+
+  if (row === undefined || row.accessToken === null) {
+    return null;
+  }
+
+  return {
+    orderNumber: row.orderNumber,
+    email: row.email,
+    accessToken: row.accessToken,
+  };
+}
+
 export type OrderSummary = {
   orderNumber: number;
   status: OrderViewStatus;
@@ -368,9 +473,6 @@ export type OrderSummary = {
   total: number;
   itemCount: number;
 };
-
-/** Purchases only: pending and cancelled rows are payment attempts (DEC-034). */
-const ORDER_HISTORY_STATUSES = ["paid", "shipped", "delivered"] as const;
 
 const ORDER_HISTORY_DEFAULT_LIMIT = 50;
 const ORDER_HISTORY_MIN_LIMIT = 1;
@@ -410,7 +512,7 @@ export async function listOrdersForUser(
     .where(
       and(
         eq(orders.user_id, userId),
-        inArray(orders.status, [...ORDER_HISTORY_STATUSES]),
+        inArray(orders.status, [...PURCHASED_ORDER_STATUSES]),
       ),
     )
     .groupBy(

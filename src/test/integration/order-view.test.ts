@@ -431,6 +431,41 @@ describe("order viewing — presentation", () => {
     );
   });
 
+  it("shows guest-only recovery guidance on the success page without exposing the token", async () => {
+    const { order } = await makeOrder({});
+    const token = requireGuestToken(order.accessToken);
+
+    const html = await renderSuccessPage({
+      order: String(order.orderNumber),
+      token,
+    });
+
+    expect(html).toContain("Keep your order link");
+    expect(html).toContain(
+      "We sent the order link to the email address you used at checkout.",
+    );
+    expect(html).toContain("Bookmark this page so you can come back to it.");
+    expect(html).toContain('href="/orders/lookup"');
+    expect(html).toContain("Find your order");
+    expect(html).toContain('href="/sign-up?callbackUrl=%2Forders"');
+    expect(html).toContain("Create an account with this email");
+    expect(html).not.toContain(token);
+  });
+
+  it("does not show guest recovery guidance to a signed-in owner", async () => {
+    const owner = await makeUser();
+    const { order } = await makeOrder({ user: owner });
+    signIn(owner.id);
+
+    const html = await renderSuccessPage({
+      order: String(order.orderNumber),
+    });
+
+    expect(html).not.toContain("Keep your order link");
+    expect(html).not.toContain('href="/orders/lookup"');
+    expect(html).not.toContain('href="/sign-up?callbackUrl=%2Forders"');
+  });
+
   it("escapes customer-supplied text in the markup", async () => {
     const xss = "<script>alert(1)</script>";
     const { order } = await makeOrder({

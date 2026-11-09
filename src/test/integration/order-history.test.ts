@@ -27,7 +27,11 @@ import type { CartIdentity } from "@/modules/cart/services/cart-service";
 import { createPendingOrder } from "@/modules/checkout/services/checkout-service";
 import type { CheckoutInput } from "@/modules/checkout/validation";
 import * as inventoryService from "@/modules/inventory/service";
-import { listOrdersForUser } from "@/modules/orders/services/order-service";
+import {
+  claimGuestOrdersByEmail,
+  getOrderForViewer,
+  listOrdersForUser,
+} from "@/modules/orders/services/order-service";
 import { resetDatabase } from "@/test/db";
 
 beforeEach(async () => {
@@ -55,12 +59,15 @@ async function expectRedirect(
 
 let sequence = 0;
 
-async function makeUser(name = "Order History User") {
+async function makeUser(
+  name = "Order History User",
+  email = `order-history-${++sequence}@example.com`,
+) {
   const [user] = await db
     .insert(users)
     .values({
       name,
-      email: `order-history-${++sequence}@example.com`,
+      email,
     })
     .returning();
   return user;
@@ -98,9 +105,10 @@ function guestIdentity(): CartIdentity {
 
 function validInput(
   shipping: Partial<CheckoutInput["shipping"]> = {},
+  email = "buyer@example.com",
 ): CheckoutInput {
   return {
-    email: "buyer@example.com",
+    email,
     shipping: {
       name: "Ada Lovelace",
       line1: "1 Analytical Way",
@@ -121,6 +129,7 @@ async function makeOrder(
     user?: { id: string };
     items?: ItemSpec[];
     shipping?: Partial<CheckoutInput["shipping"]>;
+    email?: string;
   } = {},
 ) {
   const itemSpecs = options.items ?? [{ quantity: 1 }];
@@ -145,7 +154,7 @@ async function makeOrder(
 
   const order = await createPendingOrder(
     identity,
-    validInput(options.shipping),
+    validInput(options.shipping, options.email),
   );
 
   return { variants, identity, order };
@@ -170,6 +179,13 @@ async function endCheckout(userId: string): Promise<void> {
 function signIn(userId: string, email = "viewer@example.com"): void {
   getSession.mockResolvedValue({
     user: { id: userId, email, role: "customer" },
+    session: {},
+  });
+}
+
+function signInVerified(userId: string, email: string): void {
+  getSession.mockResolvedValue({
+    user: { id: userId, email, emailVerified: true, role: "customer" },
     session: {},
   });
 }
@@ -494,5 +510,110 @@ describe("order history — query shape and metadata", () => {
     expect(ordersMetadata.title).toBe("Your orders");
     expect(ordersMetadata.robots).toEqual({ index: false, follow: false });
     expect(ordersMetadata.referrer).toBe("no-referrer");
+  });
+});
+
+async function orderRow(orderId: string) {
+  const [row] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, orderId));
+  return row ?? null;
+}
+
+describe("order history — guest order claiming (DEC-052)", () => {
+  it("a verified user claims matching guest orders case-insensitively", async () => {
+    const viewer = await makeUser("Verified Viewer", "buyer@example.com");
+    const guest = await makeOrder({ email: "buyer@example.com" });
+    await markStatus(guest.order.orderId, "paid");
+    // Checkout normalises emails; write mixed case to prove matching uses
+    // lower(email) rather than an exact string comparison.
+    await db
+      .update(orders)
+      .set({ email: "Buyer@Example.com" })
+      .where(eq(orders.id, guest.order.orderId));
+
+    signInVerified(viewer.id, viewer.email);
+    const html = await renderOrdersPage();
+
+    expect(html).toContain(`ORD-${guest.order.orderNumber}`);
+    const row = await orderRow(guest.order.orderId);
+    expect(row?.user_id).toBe(viewer.id);
+    expect(row?.email).toBe("Buyer@Example.com");
+  });
+
+  it("an unverified user claims nothing", async () => {
+    const viewer = await makeUser("Unverified Viewer", "buyer@example.com");
+    const guest = await makeOrder({ email: "buyer@example.com" });
+    await markStatus(guest.order.orderId, "paid");
+
+    signIn(viewer.id, viewer.email);
+    const html = await renderOrdersPage();
+
+    expect(html).not.toContain(`ORD-${guest.order.orderNumber}`);
+    expect((await orderRow(guest.order.orderId))?.user_id).toBeNull();
+  });
+
+  it("leaves other users' orders and different-email guest orders untouched", async () => {
+    const viewer = await makeUser("Verified Viewer", "buyer@example.com");
+    const other = await makeUser("Other Buyer", "other@example.com");
+
+    const matching = await makeOrder({ email: "buyer@example.com" });
+    const different = await makeOrder({ email: "different@example.com" });
+    const otherOrder = await makeOrder({ user: other });
+    await markStatus(matching.order.orderId, "paid");
+    await markStatus(different.order.orderId, "paid");
+    await markStatus(otherOrder.order.orderId, "paid");
+
+    signInVerified(viewer.id, viewer.email);
+    const html = await renderOrdersPage();
+
+    expect(html).toContain(`ORD-${matching.order.orderNumber}`);
+    expect(html).not.toContain(`ORD-${different.order.orderNumber}`);
+    expect(html).not.toContain(`ORD-${otherOrder.order.orderNumber}`);
+
+    expect((await orderRow(matching.order.orderId))?.user_id).toBe(viewer.id);
+    expect((await orderRow(different.order.orderId))?.user_id).toBeNull();
+    expect((await orderRow(otherOrder.order.orderId))?.user_id).toBe(other.id);
+  });
+
+  it("a second claim run claims 0", async () => {
+    const viewer = await makeUser("Verified Viewer", "buyer@example.com");
+    const guest = await makeOrder({ email: "buyer@example.com" });
+    await markStatus(guest.order.orderId, "paid");
+
+    signInVerified(viewer.id, viewer.email);
+    const html = await renderOrdersPage();
+    expect(html).toContain(`ORD-${guest.order.orderNumber}`);
+
+    const claimedAgain = await claimGuestOrdersByEmail(db, {
+      userId: viewer.id,
+      email: viewer.email,
+    });
+    expect(claimedAgain).toBe(0);
+  });
+
+  it("a claimed order stays viewable through its original guest token", async () => {
+    const viewer = await makeUser("Verified Viewer", "buyer@example.com");
+    const guest = await makeOrder({ email: "buyer@example.com" });
+    const guestToken = guest.order.accessToken;
+    if (guestToken === null) {
+      throw new Error("Expected a guest access token fixture.");
+    }
+    await markStatus(guest.order.orderId, "paid");
+
+    signInVerified(viewer.id, viewer.email);
+    await renderOrdersPage();
+
+    const row = await orderRow(guest.order.orderId);
+    expect(row?.user_id).toBe(viewer.id);
+    expect(row?.access_token).toBe(guestToken);
+
+    const view = await getOrderForViewer(db, {
+      orderNumber: guest.order.orderNumber,
+      userId: null,
+      accessToken: guestToken,
+    });
+    expect(view?.orderNumber).toBe(guest.order.orderNumber);
   });
 });

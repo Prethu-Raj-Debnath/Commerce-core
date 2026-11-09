@@ -233,6 +233,37 @@ describe("checkout page", () => {
     expect(guestHtml).not.toContain(user.email);
   });
 
+  it("shows guests the confirm-email field and the sign-in note", async () => {
+    const { variant } = await makeVariant({ stock: 10 });
+    await addGuestItem(variant.id, 1);
+
+    const html = renderPage(await CheckoutPage());
+
+    expect(html).toContain('id="checkout-confirm-email"');
+    expect(html).toContain("Confirm email</label>");
+    expect(html).toContain("We use this address to send your order link.");
+    expect(html).toContain("Have an account?");
+    expect(html).toContain('href="/sign-in?callbackUrl=%2Fcheckout"');
+    expect(html).toContain("Sign in</a>");
+  });
+
+  it("hides the guest confirmation and sign-in note from signed-in users", async () => {
+    const user = await makeUser();
+    const { variant } = await makeVariant({ stock: 10 });
+    await cartService.addItem(
+      { userId: user.id, guestTokenHash: null },
+      { variantId: variant.id, quantity: 1 },
+    );
+
+    signIn(user.id, user.email);
+    const html = renderPage(await CheckoutPage());
+
+    expect(html).not.toContain('id="checkout-confirm-email"');
+    expect(html).not.toContain("Confirm email");
+    expect(html).not.toContain("Have an account?");
+    expect(html).not.toContain('href="/sign-in?callbackUrl=%2Fcheckout"');
+  });
+
   it("marks both checkout pages noindex", () => {
     expect(checkoutMetadata.title).toBe("Checkout");
     expect(checkoutMetadata.robots).toEqual({ index: false, follow: false });

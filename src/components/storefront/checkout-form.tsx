@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,13 @@ const UNPROCESSABLE_FALLBACK =
 const PROVIDER_ERROR =
   "We couldn't reach the payment provider. Please try again.";
 
-type FormValues = {
+export type CheckoutFormValues = {
   email: string;
+  /**
+   * Guest-only typo guard. It is never sent to the server; the checkout schema
+   * receives only the confirmed email.
+   */
+  confirmEmail: string;
   name: string;
   line1: string;
   line2: string;
@@ -69,9 +75,32 @@ function mapError(status: number, serverMessage: string | null): string {
   return GENERIC_ERROR;
 }
 
-function validate(values: FormValues): string | null {
+/**
+ * Form-level validation shared by the component and its unit tests. Guests
+ * must confirm their email because a typo strands the order without an
+ * account; a signed-in user's address comes from the session.
+ *
+ * Confirmation compares trimmed, case-insensitive values because checkout
+ * normalises the email to lowercase — a case-only difference is not a typo.
+ * Returning a message is what blocks submission; this function never sends.
+ */
+export function validateCheckoutForm(
+  values: CheckoutFormValues,
+  isGuest: boolean,
+): string | null {
   if (values.email.trim() === "" || !values.email.includes("@")) {
     return "Enter an email address that contains @.";
+  }
+  if (isGuest) {
+    if (values.confirmEmail.trim() === "") {
+      return "Confirm your email address.";
+    }
+    if (
+      values.confirmEmail.trim().toLowerCase() !==
+      values.email.trim().toLowerCase()
+    ) {
+      return "Email addresses do not match.";
+    }
   }
   if (values.name.trim() === "") {
     return "Enter your full name.";
@@ -91,7 +120,7 @@ function validate(values: FormValues): string | null {
   return null;
 }
 
-function buildRequestBody(values: FormValues): {
+function buildRequestBody(values: CheckoutFormValues): {
   email: string;
   shipping: Record<string, string>;
 } {
@@ -130,9 +159,16 @@ function isHttpsUrl(value: string): boolean {
  * the page is navigating to the provider; they are re-enabled only after an
  * error.
  */
-export function CheckoutForm({ defaultEmail }: { defaultEmail: string }) {
-  const [values, setValues] = useState<FormValues>({
+export function CheckoutForm({
+  defaultEmail,
+  isGuest,
+}: {
+  defaultEmail: string;
+  isGuest: boolean;
+}) {
+  const [values, setValues] = useState<CheckoutFormValues>({
     email: defaultEmail,
+    confirmEmail: "",
     name: "",
     line1: "",
     line2: "",
@@ -152,7 +188,7 @@ export function CheckoutForm({ defaultEmail }: { defaultEmail: string }) {
     }
   }, [error]);
 
-  function update(field: keyof FormValues, value: string): void {
+  function update(field: keyof CheckoutFormValues, value: string): void {
     setValues((current) => ({ ...current, [field]: value }));
   }
 
@@ -164,7 +200,7 @@ export function CheckoutForm({ defaultEmail }: { defaultEmail: string }) {
       return;
     }
 
-    const validationError = validate(values);
+    const validationError = validateCheckoutForm(values, isGuest);
     if (validationError !== null) {
       setError(validationError);
       return;
@@ -235,6 +271,40 @@ export function CheckoutForm({ defaultEmail }: { defaultEmail: string }) {
           disabled={submitting}
         />
       </div>
+
+      {isGuest && (
+        <>
+          <div className="space-y-1">
+            <label
+              htmlFor="checkout-confirm-email"
+              className="text-sm font-medium"
+            >
+              Confirm email
+            </label>
+            <Input
+              id="checkout-confirm-email"
+              type="email"
+              autoComplete="off"
+              value={values.confirmEmail}
+              onChange={(event) => update("confirmEmail", event.target.value)}
+              disabled={submitting}
+            />
+            <p className="text-sm text-muted-foreground">
+              We use this address to send your order link.
+            </p>
+          </div>
+
+          <p className="text-sm text-muted-foreground">
+            Have an account?{" "}
+            <Link
+              href="/sign-in?callbackUrl=%2Fcheckout"
+              className="underline hover:text-foreground"
+            >
+              Sign in
+            </Link>
+          </p>
+        </>
+      )}
 
       <div className="space-y-1">
         <label htmlFor="checkout-name" className="text-sm font-medium">

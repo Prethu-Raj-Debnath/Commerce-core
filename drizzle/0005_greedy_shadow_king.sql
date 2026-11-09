@@ -1,0 +1,1 @@
+CREATE INDEX "orders_guest_email_lower_idx" ON "orders" USING btree (lower("email")) WHERE "orders"."user_id" IS NULL;

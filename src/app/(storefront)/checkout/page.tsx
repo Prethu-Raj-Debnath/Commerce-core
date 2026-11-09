@@ -23,8 +23,10 @@ export const dynamic = "force-dynamic";
  * from the live cart read; the client form never computes or sends money.
  *
  * The signed-in user's email is the only session data passed to the client,
- * and only as the prefilled form value. Email, address, and cart contents are
- * never logged.
+ * and only as the prefilled form value. The `isGuest` boolean (DEC-054) tells
+ * the form to show the guest-only email confirmation and sign-in note; it
+ * carries no identity data. Email, address, and cart contents are never
+ * logged.
  */
 export default async function CheckoutPage() {
   const identity = await resolveCartIdentityForPage();
@@ -102,7 +104,10 @@ export default async function CheckoutPage() {
           </Link>
         </div>
       ) : (
-        <CheckoutForm defaultEmail={user?.email ?? ""} />
+        <CheckoutForm
+          defaultEmail={user?.email ?? ""}
+          isGuest={user === null}
+        />
       )}
     </div>
   );

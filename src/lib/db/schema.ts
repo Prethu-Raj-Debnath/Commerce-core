@@ -721,6 +721,13 @@ export const orders = pgTable(
     shipping_postal_code: text("shipping_postal_code").notNull(),
     shipping_country: text("shipping_country").notNull(),
     access_token: text("access_token").unique(),
+    // DEC-054: when a guest last requested a replacement order link. The
+    // cooldown is evaluated against the database clock, so it is immune to
+    // host clock skew. Null until the first confirmed resend.
+    link_sent_at: timestamp("link_sent_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     cart_id: uuid("cart_id").references(() => carts.id, {
       onDelete: "set null",
     }),
@@ -737,6 +744,11 @@ export const orders = pgTable(
       table.user_id,
       table.created_at.desc(),
     ),
+    // Supports the verified-email guest-order claim (DEC-052): a single
+    // `lower(email)` lookup restricted to unclaimed rows.
+    index("orders_guest_email_lower_idx")
+      .on(sql`lower(${table.email})`)
+      .where(sql`${table.user_id} IS NULL`),
     index("orders_cart_id_idx").on(table.cart_id),
     check("orders_subtotal_nonnegative", sql`${table.subtotal} >= 0`),
     check(
