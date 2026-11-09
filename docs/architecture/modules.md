@@ -169,6 +169,8 @@ DEC-002 implications). Only ever called by Checkout.
 - Store the shipping/billing info used for that order
 - Track order status (pending → paid → shipped → delivered / cancelled)
 - Serve order history to whoever is authorized to read it
+- Decide whether a guest order is eligible for a replacement link (DEC-054);
+  the route handler, not Orders, sends it
 
 **Owns:** Orders, order items
 
@@ -257,13 +259,14 @@ order exists, never after.
 
 **Purpose:** Tell customers what happened to their order.
 
-**Responsibilities:** Send order confirmation email via Resend (V1).
-Shipping updates and marketing email are Version 2.
+**Responsibilities:** Send order confirmation and guest order-link emails via
+Resend (V1). Shipping updates and marketing email are Version 2.
 
 **Owns:** Nothing persistent in V1.
 
 **Depends on:** Nothing — receives the data it needs as input from its
-caller. Called by Checkout after order confirmation.
+caller. Called by Checkout after order confirmation and by the order-link
+route handler for guest recovery (DEC-054).
 
 **External service:** Resend transactional email API, isolated in a
 dedicated service module (`emailService.ts`). Follows the same isolation

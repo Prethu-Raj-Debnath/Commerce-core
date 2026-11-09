@@ -1004,6 +1004,10 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   valid indefinitely unless a future decision adds expiry. Changing the
   currency later is a real migration (DEC-020).
 - **Status:** accepted
+- **Addendum (2026-11-09):** DEC-052 supersedes the "automatic account
+  linking by email is not done" clause: a guest order may be claimed by a user
+  whose `emailVerified` flag is true. The access token and its validity are
+  unchanged.
 
 ## DEC-035: Webhook idempotency via a processed-event table claimed in the state-change transaction
 
@@ -1167,6 +1171,9 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 - **Implications:** No pagination in V1; a customer with more than 50 orders
   sees the newest 50.
 - **Status:** accepted
+- **Addendum (2026-11-09):** DEC-052 supersedes the "matching guest orders by
+  email" rejection for the verified-email case only. Unverified users still
+  claim nothing.
  
 
 
@@ -1629,4 +1636,222 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   - Creating inventory rows when a variant is created — would make Catalog write Inventory's table and break the documented module boundary (Catalog does not depend on Inventory).
   - Strict `<` comparison — contradicts `isLowStock` (`src/modules/inventory/service.ts`) and the storefront `lowStock` flag, and contradicts the inventory page.
 - **Implications:** `getAdminDashboardMetrics` and `/admin/inventory` can legitimately show different variant sets; callers must not assume they match. Revisiting the comparison or the draft/disabled exclusion changes the service, `LowStockSection`, and this decision together.
+- **Status:** accepted
+
+---
+
+## DEC-050: Customer account navigation, /account page, and password change
+
+- **Date:** 2026-11-09
+- **Context:** The storefront header had no sign-in/account/sign-out links,
+  `signOut` and `changePassword` were unused anywhere in `src`, and there was
+  no `/account` page. Customers needed a persistent entry point to their
+  account and order history, plus credential-password management.
+- **Chosen:**
+  - New async server component `AccountNav` (`src/components/storefront/account-nav.tsx`), rendered by `SiteHeader` beside the Cart link: calls `getSession()`; signed out shows a "Sign in" link to `/sign-in`; signed in shows "Account" (`/account`), "Orders" (`/orders`), and a client `SignOutButton` (`src/components/auth/sign-out-button.tsx`) that posts to better-auth's `/sign-out`, then pushes `/` and refreshes so the server-rendered header reflects the ended session. `SiteHeader` awaits `AccountNav()` so the header stays a synchronous render tree for direct static-markup consumers. No user name/email/id is ever rendered in the header; no admin-specific items.
+  - New `/account` page (`src/app/(storefront)/account/page.tsx`, `force-dynamic`, noindex): redirects unsigned visitors to `/sign-in?callbackUrl=%2Faccount` (the same `URLSearchParams` construction as `/orders`); shows read-only name and email, a "View your orders" link, the sign-out button, and — only when `auth.api.listUserAccounts({ headers })` returns an account with `providerId === "credential"` — a `ChangePasswordForm` (`src/components/auth/change-password-form.tsx`) calling `authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true })`. Google-only users get a short note that their password is managed by Google and no form. The user id and role are never rendered.
+  - `ChangePasswordForm`: current password, new password (`minLength 8`, matching sign-up), and a confirmation with a client-side match check; the library's error message on failure, "Password updated." and cleared fields on success, disabled while submitting.
+  - Checkout cancel page comment corrected: it stays state-free, but the storefront shell is request-dynamic in practice because the header reads the session.
+- **Rejected alternatives:**
+  - Client-side `useSession` in the header — rejected to avoid a session flicker and an extra client request on every page load.
+  - Protecting `/account` in `src/proxy.ts` — rejected; the proxy stays `/admin`-only per its documented scope, and page-level redirect matches the established `/orders` pattern.
+  - Profile editing (name/email changes), account deletion, session lists — rejected; out of scope under YAGNI.
+- **Implications:** Every storefront layout render now reads the session cookie via better-auth's `getSession()` — acceptable for V1; revisit caching if traffic requires it. `/account` is page-level guarded only, so any future `/account/*` API or database paths need their own guard.
+- **Status:** accepted
+- **Addendum (2026-11-09):** The header and redirect-chain follow-ups below
+  refine this entry. See DEC-051.
+
+
+## DEC-051: Header auth links, admin entry point, Next error rethrowing, and validated callbackUrl chain
+
+- **Date:** 2026-11-09
+- **Context:** Follow-up review of DEC-050 found four gaps: the session-read
+  catch could swallow Next.js dynamic-rendering signals; signed-out visitors
+  had no sign-up entry point; admins had no header shortcut to `/admin`; and
+  the auth pages dropped `callbackUrl` between sign-in, sign-up, and
+  verify-email.
+- **Chosen:**
+  - `AccountNav` calls `unstable_rethrow(error)` from `next/navigation` before
+    treating a session-read failure as signed out. Next uses thrown errors for
+    dynamic rendering, redirects, and not-found; only genuine session failures
+    fall through to the signed-out links.
+  - Signed out shows both "Sign in" and "Sign up". Signed in shows Account and
+    Orders; `session.user.role === "admin"` additionally shows "Admin" linking
+    to `/admin`. Customers never see it.
+  - Header auth links stay plain (`/sign-in`, `/sign-up`): a Server Component
+    has no supported, cheap API for the current pathname, and adding one would
+    mean proxy or client-side plumbing not justified by the benefit. The proxy
+    thereby remains the only place that appends `callbackUrl` (for `/admin`).
+  - New `withSafeCallbackUrl(path, raw)` in `src/lib/utils.ts` wraps
+    `safeRedirectTarget`: absent/empty input returns the plain path; a present
+    value is reduced to a same-origin path and encoded as `callbackUrl`. The
+    sign-in page's "Sign up" link and the sign-up page's "Sign in" links use it.
+    Sign-up's `signUp.email` `callbackURL` becomes
+    `/verify-email?callbackUrl=<validated>` only when a callback exists,
+    otherwise `/verify-email`. The verify-email page renders "Continue" to the
+    validated target and keeps its original `/sign-in` link/label when absent.
+  - DEC numbering re-checked: DEC-001 through DEC-050 are unique and in order
+    (DEC-019a is the only suffixed ID), so DEC-050 needed no renumbering.
+- **Rejected alternatives:**
+  - A client `usePathname` header component just to add `callbackUrl` — extra
+    client JavaScript and a second session representation for a small gain.
+  - Trusting non-public pathname headers (`x-invoke-path` and friends) — not a
+    supported contract.
+  - Always attaching `callbackUrl` to auth-page links — its absence is what
+    preserves verify-email's existing `/sign-in` default.
+  - Showing Admin to every signed-in user — leaks the admin surface and
+    contradicts role-based authorization.
+- **Implications:** `unstable_rethrow` is now load-bearing in the storefront
+  header; a future refactor must not replace it with a bare catch. The
+  callbackUrl chain is only as trustworthy as `safeRedirectTarget`, which is
+  now the single point used by every hop. Verify-email reads `searchParams`, so
+  it renders per request rather than as a static page.
+- **Status:** accepted
+
+---
+
+## DEC-052: Guest order claiming by a verified user-row email
+
+- **Date:** 2026-11-09
+- **Context:** DEC-034 and DEC-039 deliberately did not link guest orders to
+  an account created later. That leaves a legitimate guest buyer with no order
+  history after registering. The missing rule is not *whether* to link, but
+  *what evidence* makes a link safe without letting one customer claim
+  another's orders.
+- **Chosen:**
+  - Orders exposes `claimGuestOrdersByEmail(executor, { userId, email })`: one
+    `UPDATE orders SET user_id = ... WHERE user_id IS NULL AND
+    lower(email) = lower($email) RETURNING id`; the function returns the row
+    count. PostgreSQL rejects aggregate functions in `RETURNING` (error 42803),
+    so counting the returned rows in application code is the equivalent of the
+    intended returned count. Orders calls no Auth or other module; the caller
+    supplies the already-trusted identity. `access_token` is never modified.
+  - The `/orders` page is the only caller. After `getSession()`, it claims only
+    when `session.user.emailVerified === true`. False, undefined, provider
+    identity, configuration, and every other signal mean no claim.
+  - The claim runs before `listOrdersForUser`, so matching orders appear in the
+    same request that claims them.
+  - Migration `0005_greedy_shadow_king.sql` adds the partial index
+    `orders_guest_email_lower_idx` on `lower(email) WHERE user_id IS NULL`,
+    matching the lookup exactly. The Drizzle snapshot was generated by
+    `drizzle-kit generate`, not hand-edited.
+  - A claimed order keeps its guest `access_token`, so a previously sent guest
+    link still authorizes that order alongside the new owner.
+- **Rejected alternatives:**
+  - Claiming on signup or sign-in without checking verification — an
+    unverified address could hijack another person's orders.
+  - Treating Google/OAuth provider identity or application config as proof —
+    the requirement is the user-row `emailVerified` flag alone.
+  - Exact-case email matching — email addresses are case-insensitive; the
+    partial index stores `lower(email)` for the same reason.
+  - Clearing `access_token` when claiming — breaks guest links already sent and
+    is explicitly out of scope for this change.
+  - Doing the claim inside Authentication or Checkout — Orders owns the table,
+    and the caller is the correct place to decide whether an identity is
+    trusted.
+- **Implications:** This supersedes the "guest orders are never linked"
+  clauses of DEC-034 and DEC-039. Claiming is lazy: it happens on the first
+  verified `/orders` visit, not at signup, so a guest order placed after that
+  visit is claimed on the next visit. Ownership is append-only for unclaimed
+  rows; already-owned orders are never reassigned.
+- **Status:** accepted
+
+---
+
+## DEC-053: Sensitive order responses force no-referrer, no-store, and noindex (part 1)
+
+- **Date:** 2026-11-09
+- **Context:** Guest order URLs carry an access token (DEC-034) and must not
+  leak through `Referer`, shared caches, or search indexes. Page metadata
+  already sets `referrer` and `robots`, but metadata is per-page and can be
+  missed by new routes; response headers are the enforcement point.
+- **Chosen:** `next.config.ts` gains an async `headers()` returning three
+  response headers — `Referrer-Policy: no-referrer`, `Cache-Control: no-store`,
+  and `X-Robots-Tag: noindex` — for both `/orders/:path*` and
+  `/checkout/success`. `:path*` covers the order history page and every order
+  detail path. A unit test asserts the exact rules and header values.
+- **Rejected alternatives:**
+  - Relying only on page metadata — easy to omit on a new page and does not
+    control caching.
+  - Per-route handlers or middleware — more moving parts for three static
+    headers; `next.config.ts` applies them to the whole path prefix.
+  - Caching order responses with a short TTL — tokens and order contents must
+    not live in shared caches.
+- **Implications:** This entry records part 1 only (response-header
+  enforcement). Every current and future route under `/orders` inherits the
+  headers; a route that needs different semantics must be added deliberately.
+  The noindex header reinforces the existing metadata rather than replacing
+  it.
+- **Status:** accepted
+
+---
+
+## DEC-054: Guest order recovery via a uniform resend-link lookup
+
+- **Date:** 2026-11-09
+- **Context:** A guest order is readable only through its tokenized link
+  (DEC-034). If the guest loses that link, DEC-052's verified-email claiming
+  only helps if they create and verify an account; a guest who does not want
+  an account has no recovery path. The recovery endpoint must not become an
+  order-number/email enumeration oracle, and Orders must remain a passive data
+  owner that does not call Notifications.
+- **Chosen:**
+  - Migration `0006_jazzy_metal_master.sql` adds nullable
+    `orders.link_sent_at timestamptz`. It is null until the first successful
+    replacement request and is the cooldown marker, not a delivery receipt.
+  - Orders exposes `requestOrderLinkResend(executor, { orderNumber, email })`.
+    One guarded `UPDATE orders SET link_sent_at = now()` matches only:
+    `order_number = $1`, `lower(email) = lower($2)`, status in
+    `paid`/`shipped`/`delivered`, `access_token IS NOT NULL`, and
+    `link_sent_at IS NULL OR link_sent_at < now() - interval '10 minutes'`,
+    returning `{ orderNumber, email, accessToken }`. The database clock
+    evaluates the cooldown, and the single statement makes concurrent requests
+    race safely. Orders imports nothing from Notifications.
+  - Notifications gains a pure `order-link` template and
+    `sendOrderLinkEmail`, reusing the confirmation email's Resend client,
+    sender resolution, and logging rules. Only a fixed label and the provider
+    error type are logged.
+  - `POST /api/orders/resend-link` is a thin orchestrator: it validates the
+    input, calls Orders, builds the tokenized URL from `siteConfig.url` only
+    when a match is returned, and calls Notifications. It always returns
+    `200 { "message": "If an order matches, we've emailed the link" }` with
+    `Cache-Control: no-store`; a non-match, malformed JSON, and invalid fields
+    deliberately look identical to a match.
+  - `/orders/lookup` renders a client form for the order number and email.
+    After any completed request it shows the same generic message, including
+    after a network failure. The page is noindex/no-referrer and inherits the
+    DEC-053 headers.
+  - Checkout shows guests a `Confirm email` field and the inline note
+    `Have an account? Sign in` linking to `/sign-in?callbackUrl=%2Fcheckout`.
+    A blank or mismatched confirmation blocks submit with a clear message;
+    matching is trimmed and case-insensitive because checkout normalises the
+    address. Signed-in users see neither control.
+  - The success page shows a guest-only recovery panel: it states that the
+    order link was sent to the checkout address, suggests bookmarking, links
+    to `/orders/lookup`, and offers `Create an account with this email` to
+    `/sign-up?callbackUrl=%2Forders`. The access token is never rendered.
+- **Rejected alternatives:**
+  - Distinguishing "sent", "not found", and "too soon" in the response — turns
+    the endpoint into an enumeration oracle.
+  - Treating a 400 validation response as safe to return — its shape still
+    differs from a non-match.
+  - Emailing without a per-order cooldown — lets one order be spammed and
+    makes provider failures more likely.
+  - Letting Orders call Notifications directly — violates the module
+    dependency direction; the route handler is the orchestrator.
+  - Returning the whole order view from Orders — Notifications needs only the
+    order number, recipient, and link; extra data is unnecessary PII surface.
+  - Applying this to customer orders — they already have account history and
+    normally store no access token.
+  - IP-level rate limiting in V1 — no shared limiter exists (DEC-013); the
+    per-order cooldown is the concrete requirement.
+  - Server-side confirmation of the checkout confirm-email — it is a typo
+    guard in the browser, not an authorization control.
+- **Implications:** `link_sent_at` is stamped before the provider send, so a
+  failed send still consumes the cooldown. The uniform response cannot make
+  timing identical: a matched request waits for the provider send and a
+  non-match does not. No body, status, or error shape distinguishes them. The
+  success panel asserts an email was sent; it cannot verify delivery. A guest
+  who keeps neither the link nor access to the email address still has no
+  recovery path.
 - **Status:** accepted

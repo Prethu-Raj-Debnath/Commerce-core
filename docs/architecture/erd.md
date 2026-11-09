@@ -462,6 +462,7 @@ Immutable snapshot of a purchase attempt and its outcome.
 | shipping_postal_code | text | not null |
 | shipping_country | text | not null — ISO 3166-1 alpha-2, validated in the app; no DB check so a future format change is not a migration |
 | access_token | text | nullable, **unique** — guest order-view token; 32 random bytes, base64url |
+| link_sent_at | timestamp (with time zone) | nullable — when a guest last requested a replacement order link (DEC-054); drives the 10-minute per-order cooldown |
 | cart_id | uuid, FK → `carts.id` | nullable, `ON DELETE SET NULL` — operational reference used to clear purchased lines on payment; not part of the customer-visible snapshot |
 | paid_at | timestamp (with time zone) | nullable — set exactly on `pending → paid` |
 | created_at | timestamp (with time zone) | not null, default `now()` |
@@ -498,6 +499,10 @@ filtering can add one then.
   order page must send `Referrer-Policy: no-referrer` and
   `robots: noindex`, and the token must never be logged or put in
   analytics. A stolen token grants read access to exactly one order.
+- A replacement link is only for `paid`/`shipped`/`delivered` guest orders
+  with an `access_token` (DEC-054). `link_sent_at` is compared with the
+  database clock; it is stamped before the email is sent, so a failed send
+  still consumes the cooldown.
 - `paid`, `shipped`, and `delivered` orders are immutable to customers and
   to the order service — the only mutations are the status transitions, the
   payment record, and `paid_at`. "Completed orders become immutable"
