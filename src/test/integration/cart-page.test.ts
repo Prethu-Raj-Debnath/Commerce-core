@@ -25,6 +25,7 @@ vi.mock("@/lib/auth", () => ({
 
 import CartPage, { metadata } from "@/app/(storefront)/cart/page";
 import { SiteHeader } from "@/components/storefront/site-header";
+import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
 import { carts, users } from "@/lib/db/schema";
 import { formatPrice } from "@/lib/utils";
@@ -104,7 +105,7 @@ describe("cart page", () => {
   it("renders the empty state and creates no cart for no cookie and no session", async () => {
     const html = renderPage(await CartPage());
 
-    expect(html).toContain("Your cart is empty.");
+    expect(html).toContain("Your cart is empty");
     expect(html).toContain('href="/products"');
     expect(await db.select().from(carts)).toHaveLength(0);
   });
@@ -123,8 +124,13 @@ describe("cart page", () => {
     expect(html).toContain(`href="/products/${product.slug}"`);
     expect(html).toContain(formatPrice(500));
     expect(html).toContain(formatPrice(1000));
-    expect(html).toContain("Subtotal:");
-    expect(html).toContain("Shipping calculated at checkout.");
+    expect(html).toContain("Subtotal");
+    expect(html).toContain("Shipping");
+    expect(html).toContain(formatPrice(siteConfig.shipping.flatRateMinorUnits));
+    expect(html).toContain("Estimated total");
+    expect(html).toContain(
+      formatPrice(1000 + siteConfig.shipping.flatRateMinorUnits),
+    );
     expect(html).toContain('type="number"');
   });
 
@@ -143,7 +149,7 @@ describe("cart page", () => {
     expect(html).toContain("No longer available");
     expect(html).not.toContain('type="number"');
     expect(html).toContain("Remove");
-    expect(html).toContain("Subtotal:");
+    expect(html).toContain("Subtotal");
     expect(html).toContain(formatPrice(0));
   });
 
@@ -163,7 +169,7 @@ describe("cart page", () => {
     cookieState.value = generateGuestToken().token;
     const guestHtml = renderPage(await CartPage());
     expect(guestHtml).not.toContain(product.name);
-    expect(guestHtml).toContain("Your cart is empty.");
+    expect(guestHtml).toContain("Your cart is empty");
   });
 
   it("merges a stale guest cart into a signed-in session and deletes the guest cart", async () => {

@@ -32,6 +32,7 @@ import {
   cartItems,
   carts,
   inventory,
+  productImages,
   products,
   variants,
 } from "@/lib/db/schema";
@@ -66,6 +67,8 @@ export type CartLineView = {
   productName: string;
   productSlug: string;
   sku: string;
+  imageUrl: string | null;
+  imageAlt: string | null;
   optionLabel: string | null;
   unitPrice: number;
   quantity: number;
@@ -380,9 +383,11 @@ async function readCartView(identity: CartIdentity): Promise<CartView> {
     .select({
       variantId: cartItems.variant_id,
       quantity: cartItems.quantity,
+      productId: products.id,
       productName: products.name,
       productSlug: products.slug,
       sku: variants.sku,
+      variantImageId: variants.image_id,
       unitPrice: variants.price,
       availableQuantity: sql<number>`coalesce(${inventory.quantity}, 0)`,
     })
@@ -394,20 +399,58 @@ async function readCartView(identity: CartIdentity): Promise<CartView> {
     .orderBy(asc(cartItems.created_at), asc(cartItems.variant_id));
 
   const variantIds = rows.map((row) => row.variantId);
-  const [purchasableIds, optionLabels] = await Promise.all([
+  const productIds = [...new Set(rows.map((row) => row.productId))];
+  const [purchasableIds, optionLabels, images] = await Promise.all([
     findPurchasableVariantIds(variantIds),
     getVariantOptionLabels(variantIds),
+    productIds.length === 0
+      ? Promise.resolve([])
+      : db
+          .select({
+            id: productImages.id,
+            productId: productImages.product_id,
+            url: productImages.url,
+            altText: productImages.alt_text,
+          })
+          .from(productImages)
+          .where(inArray(productImages.product_id, productIds))
+          .orderBy(asc(productImages.sort_order), asc(productImages.id)),
   ]);
+
+  // Same image selection as storefront reads: the variant's own image when
+  // set, otherwise the product's first gallery image (sort_order, id).
+  const primaryImageByProduct = new Map<
+    string,
+    { url: string; altText: string | null }
+  >();
+  const imageById = new Map<
+    string,
+    { url: string; altText: string | null }
+  >();
+  for (const image of images) {
+    imageById.set(image.id, image);
+    if (!primaryImageByProduct.has(image.productId)) {
+      primaryImageByProduct.set(image.productId, image);
+    }
+  }
 
   const lines: CartLineView[] = rows.map((row) => {
     const lineTotal = row.unitPrice * row.quantity;
     const purchasable = purchasableIds.has(row.variantId);
+    const image =
+      (row.variantImageId !== null
+        ? imageById.get(row.variantImageId)
+        : undefined) ??
+      primaryImageByProduct.get(row.productId) ??
+      null;
 
     return {
       variantId: row.variantId,
       productName: row.productName,
       productSlug: row.productSlug,
       sku: row.sku,
+      imageUrl: image?.url ?? null,
+      imageAlt: image?.altText ?? null,
       optionLabel: optionLabels.get(row.variantId) ?? null,
       unitPrice: row.unitPrice,
       quantity: row.quantity,

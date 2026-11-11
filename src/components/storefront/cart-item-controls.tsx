@@ -1,5 +1,6 @@
 "use client";
 
+import { Minus, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -98,29 +99,59 @@ export function CartItemControls({
     }
   }
 
-  function handleUpdate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function commit(next: number) {
     if (pending) {
       return;
     }
+    if (!Number.isInteger(next) || next < 1 || next > 999) {
+      setError("Please enter a quantity between 1 and 999.");
+      return;
+    }
 
+    setQuantityInput(String(next));
+    void send("PATCH", { quantity: next });
+  }
+
+  function commitInput() {
     const parsed = Number(quantityInput);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 999) {
       setError("Please enter a quantity between 1 and 999.");
       return;
     }
-
-    void send("PATCH", { quantity: parsed });
+    if (parsed === quantity) {
+      return;
+    }
+    commit(parsed);
   }
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    commitInput();
+  }
+
+  const parsedInput = Number(quantityInput);
+  const inputValid =
+    Number.isInteger(parsedInput) && parsedInput >= 1 && parsedInput <= 999;
+  const stepperBase = inputValid ? parsedInput : quantity;
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {purchasable && (
-          <form onSubmit={handleUpdate} className="flex items-center gap-2">
+          <form onSubmit={handleSubmit} className="flex items-center gap-1">
             <label htmlFor={`quantity-${variantId}`} className="sr-only">
               Quantity
             </label>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Decrease quantity"
+              disabled={pending || stepperBase <= 1}
+              onClick={() => commit(stepperBase - 1)}
+            >
+              <Minus aria-hidden="true" className="size-4" />
+            </Button>
             <Input
               id={`quantity-${variantId}`}
               type="number"
@@ -128,18 +159,26 @@ export function CartItemControls({
               max={999}
               value={quantityInput}
               onChange={(event) => setQuantityInput(event.target.value)}
+              onBlur={commitInput}
               disabled={pending}
-              className="w-20"
+              className="w-14 text-center"
             />
-            <Button type="submit" variant="outline" size="sm" disabled={pending}>
-              Update
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Increase quantity"
+              disabled={pending || stepperBase >= 999}
+              onClick={() => commit(stepperBase + 1)}
+            >
+              <Plus aria-hidden="true" className="size-4" />
             </Button>
           </form>
         )}
 
         <Button
           type="button"
-          variant="destructive"
+          variant="ghost"
           size="sm"
           disabled={pending}
           onClick={() => {
@@ -147,7 +186,9 @@ export function CartItemControls({
               void send("DELETE");
             }
           }}
+          className="text-muted-foreground hover:text-destructive"
         >
+          <Trash2 aria-hidden="true" className="size-4" />
           Remove
         </Button>
       </div>
