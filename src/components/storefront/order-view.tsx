@@ -1,6 +1,7 @@
 import { Check, CheckCircle2, Clock, type LucideIcon, XCircle } from "lucide-react";
 
 import { siteConfig } from "@/lib/config/site";
+import { countries } from "@/lib/countries";
 import { cn, formatPrice } from "@/lib/utils";
 import type { OrderView } from "@/modules/orders/services/order-service";
 
@@ -88,6 +89,14 @@ export function OrderView({
   const currentStep = progressIndex(order.status);
   const line2 = order.shipping.line2?.trim() ? order.shipping.line2 : null;
   const region = order.shipping.region?.trim() ? order.shipping.region : null;
+  const countryName =
+    countries.find(
+      (country) => country.code === order.shipping.country.toUpperCase(),
+    )?.name ?? order.shipping.country;
+  const cityLine =
+    region === null
+      ? `${order.shipping.city} ${order.shipping.postalCode}`
+      : `${order.shipping.city}, ${region} ${order.shipping.postalCode}`;
 
   return (
     <div className="space-y-8">
@@ -114,7 +123,7 @@ export function OrderView({
       </div>
 
       <section className="rounded-xl border p-5">
-        <dl className="grid gap-4 sm:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <div>
             <dt className="text-sm text-muted-foreground">Order number</dt>
             <dd className="text-base font-semibold">
@@ -127,7 +136,7 @@ export function OrderView({
               {placedFormatter.format(order.createdAt)}
             </dd>
           </div>
-          <div className="min-w-0">
+          <div className="col-span-2 min-w-0 sm:col-span-1">
             <dt className="text-sm text-muted-foreground">Email</dt>
             <dd className="text-base break-words">{order.email}</dd>
           </div>
@@ -136,10 +145,10 @@ export function OrderView({
 
       {order.status !== "cancelled" && (
         <section aria-label="Order progress">
-          <ol className="relative flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between sm:gap-0">
+          <ol className="relative grid grid-cols-3">
             <span
               aria-hidden="true"
-              className="absolute top-4 right-8 left-8 hidden h-px bg-border sm:block"
+              className="absolute top-4 left-[16.667%] right-[16.667%] h-px bg-border"
             />
             {PROGRESS_STEPS.map((label, index) => {
               const completed = index < currentStep;
@@ -149,7 +158,7 @@ export function OrderView({
                 <li
                   key={label}
                   aria-current={current ? "step" : undefined}
-                  className="flex flex-col items-center gap-2 sm:flex-1"
+                  className="flex flex-col items-center gap-2"
                 >
                   <span
                     className={cn(
@@ -240,10 +249,8 @@ export function OrderView({
               <p>{order.shipping.name}</p>
               <p>{order.shipping.line1}</p>
               {line2 !== null && <p>{line2}</p>}
-              <p>{order.shipping.city}</p>
-              {region !== null && <p>{region}</p>}
-              <p>{order.shipping.postalCode}</p>
-              <p>{order.shipping.country}</p>
+              <p>{cityLine}</p>
+              <p>{countryName}</p>
             </address>
           </section>
         </div>

@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import CollectionsPage from "@/app/(storefront)/collections/page";
 import CollectionPage, {
@@ -11,6 +11,12 @@ import * as categoryService from "@/modules/catalog/services/category-service";
 import * as collectionService from "@/modules/catalog/services/collection-service";
 import * as productService from "@/modules/catalog/services/product-service";
 import { resetDatabase } from "@/test/db";
+
+// The header's cart badge is covered in site-header.test.ts; here it only needs
+// to resolve without a Next request scope.
+vi.mock("@/modules/cart/cart-page-session", () => ({
+  getCartItemCountForPage: async () => 0,
+}));
 
 beforeEach(resetDatabase);
 
