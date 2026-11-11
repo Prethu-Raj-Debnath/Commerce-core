@@ -182,6 +182,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   emerges, but that would need to justify the operational cost of a second
   database.
 - **Status:** accepted
+- **Addendum (2026-11-11):** DEC-040 defers the `collections` table out of Core V1, and DEC-044 formally introduces it as part of Enhancement Backlog Step 2A. The original inclusion of `collections` in the V1 scope here is superseded.
 
 ---
 
@@ -324,6 +325,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   pricing — means refactoring Checkout's shipping logic into its own
   module, not adding new infrastructure.
 - **Status:** accepted
+- **Addendum (2026-11-11):** DEC-031 clarifies and supersedes the "free-shipping threshold if any" clause. V1 checkout applies a strict flat rate with no free-shipping threshold.
 
 ---
 
@@ -422,6 +424,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   This is the one place the simplification has an implementation cost, so
   it's called out explicitly rather than left implicit in the schema.
 - **Status:** accepted
+- **Addendum (2026-11-11):** DEC-019 explicitly supersedes the rule that a product must *always* have a variant upon creation. Draft products may legitimately exist with zero variants; the "≥1 variant" requirement is instead enforced exclusively during the draft-to-published transition.
 
 ---
 
@@ -766,6 +769,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   a little ceremony per endpoint (five files' worth of conventions), which is
   worth it the moment a second endpoint needs the same error semantics.
 - **Status:** accepted
+- **Addendum (2026-11-11):** DEC-054 introduces a deliberate security exception to the standard error envelope. To prevent enumeration, `POST /api/orders/resend-link` returns a generic `200 OK` message for malformed or invalid inputs rather than the standard `400` error envelope.
 
 ## DEC-028: Admin provisioning via idempotent seed; RBAC guard helpers
 
@@ -1211,6 +1215,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   `const auth = await authorizeAdminPage(path); if (!auth.authorized) return <AdminForbidden />;`.
   This guarantees zero admin service queries execute on unauthorized visits.
 - **Status:** accepted
+- **Addendum (2026-11-11):** DEC-044 re-introduces and implements Collections immediately in Enhancement Backlog Step 2A, superseding the deferral here. Additionally, DEC-048 creates a read-only exception to the Admin service boundary, allowing the dashboard service to issue raw aggregate SQL queries directly against module tables (orders, users, products) to minimize database round trips.
 
 ---
 
