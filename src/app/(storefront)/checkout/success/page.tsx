@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import type { SearchParams } from "@/components/storefront/pagination";
 import { OrderStatusRefresher } from "@/components/storefront/order-status-refresher";
 import { OrderView } from "@/components/storefront/order-view";
+import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth/server";
 import { db } from "@/lib/db/client";
 import { getOrderForViewer } from "@/modules/orders/services/order-service";
@@ -76,7 +77,7 @@ export default async function CheckoutSuccessPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-8 px-4 py-10 sm:px-6">
+    <div className="mx-auto w-full max-w-4xl space-y-8 px-4 py-10 sm:px-6">
       <OrderView order={order} heading="Order received" />
 
       {order.status === "pending" && <OrderStatusRefresher />}
@@ -117,12 +118,12 @@ export default async function CheckoutSuccessPage({
         </section>
       )}
 
-      <nav className="flex flex-wrap gap-4 text-sm">
-        <Link href="/products" className="underline hover:text-foreground">
+      <nav className="flex flex-wrap gap-3">
+        <Link href="/products" className={buttonVariants()}>
           Continue shopping
         </Link>
         {userId !== null && (
-          <Link href="/orders" className="underline hover:text-foreground">
+          <Link href="/orders" className={buttonVariants({ variant: "outline" })}>
             View all orders
           </Link>
         )}
