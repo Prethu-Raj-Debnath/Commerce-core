@@ -11,6 +11,8 @@ export const siteConfig = {
     "A production-oriented e-commerce foundation for small and medium-sized businesses.",
   /** Public base URL (DEC-004 canonical URLs / sitemap build on this). */
   url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  /** Visual theme: atelier | botanical | cobalt | obsidian. */
+  theme: "atelier",
   currency: {
     code: "USD",
     locale: "en-US",
