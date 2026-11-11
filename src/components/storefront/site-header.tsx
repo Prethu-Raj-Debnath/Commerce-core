@@ -1,10 +1,33 @@
+import { ShoppingBag } from "lucide-react";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 
 import { AccountNav } from "./account-nav";
 import { SearchForm } from "@/components/storefront/search-form";
 import { siteConfig } from "@/lib/config/site";
+import { getCartItemCountForPage } from "@/modules/cart/cart-page-session";
 import { listCategories } from "@/modules/catalog/services/category-service";
 import { listPublishedCollections } from "@/modules/catalog/services/collection-service";
+
+const ACTION_LINK_CLASS =
+  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+const NAV_LINK_CLASS =
+  "inline-block py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground";
+
+/**
+ * A decorative badge must never fail a page render, so a count failure
+ * degrades to "no badge". Next.js signals dynamic rendering (and redirects)
+ * with thrown errors, so those are rethrown before the fallback applies.
+ */
+async function readCartCount(): Promise<number> {
+  try {
+    return await getCartItemCountForPage();
+  } catch (error) {
+    unstable_rethrow(error);
+    return 0;
+  }
+}
 
 /**
  * Shared storefront header with category navigation backed by real category
@@ -12,68 +35,91 @@ import { listPublishedCollections } from "@/modules/catalog/services/collection-
  * its established name order). Top-level categories (no parent) are shown;
  * the full tree lands with category browsing. Categories have no visibility
  * flags in the schema, so all of them are public. An empty catalog simply
- * renders the brand — data failures are deliberately NOT caught here so real
+ * renders "Shop all" — data failures are deliberately NOT caught here so real
  * errors surface instead of a quietly degraded nav.
+ *
+ * The cart badge reads a read-only count (never creates or merges a cart), so
+ * it stays correct after `router.refresh()` following an add-to-cart.
  */
 export async function SiteHeader() {
-  const [categories, publishedCollections] = await Promise.all([
+  const [categories, publishedCollections, cartCount] = await Promise.all([
     listCategories(),
     listPublishedCollections(),
+    readCartCount(),
   ]);
   const topLevel = categories.filter((category) => category.parent_id === null);
   const hasCollections = publishedCollections.length > 0;
+  const cartLabel = `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}`;
 
   return (
-    <header className="border-b bg-background">
+    <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:text-sm focus:shadow-md"
       >
         Skip to content
       </a>
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between">
-        <Link href="/" className="text-lg font-semibold tracking-tight">
-          {siteConfig.name}
-        </Link>
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-6">
-          {(topLevel.length > 0 || hasCollections) && (
-            <nav aria-label="Storefront navigation">
-              <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-                {topLevel.map((category) => (
-                  <li key={category.id}>
-                    <Link
-                      href={`/categories/${category.slug}`}
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      {category.name}
-                    </Link>
-                  </li>
-                ))}
-                {hasCollections && (
-                  <li>
-                    <Link
-                      href="/collections"
-                      className="text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      Collections
-                    </Link>
-                  </li>
-                )}
-              </ul>
-            </nav>
-          )}
-          <div className="w-full md:w-56">
-            <SearchForm />
-          </div>
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        <div className="flex items-center gap-4 py-3">
           <Link
-            href="/cart"
-            className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+            href="/"
+            className="text-lg font-semibold whitespace-nowrap tracking-tight"
           >
-            Cart
+            {siteConfig.name}
           </Link>
-          {await AccountNav()}
+          <div className="hidden flex-1 justify-center md:flex">
+            <div className="w-full max-w-md">
+              <SearchForm />
+            </div>
+          </div>
+          <div className="ml-auto flex items-center gap-1 md:gap-3">
+            <Link
+              href="/cart"
+              aria-label={cartLabel}
+              className={ACTION_LINK_CLASS}
+            >
+              <span className="relative inline-flex">
+                <ShoppingBag aria-hidden="true" className="size-5" />
+                {cartCount > 0 && (
+                  <span className="absolute -top-2 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-xs leading-none font-medium text-primary-foreground">
+                    {cartCount > 99 ? "99+" : cartCount}
+                  </span>
+                )}
+              </span>
+            </Link>
+            {await AccountNav()}
+          </div>
+        </div>
+        <div className="pb-3 md:hidden">
+          <SearchForm />
         </div>
       </div>
+      <nav aria-label="Storefront navigation" className="border-t">
+        <ul className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto px-4 sm:px-6">
+          <li>
+            <Link href="/products" className={NAV_LINK_CLASS}>
+              Shop all
+            </Link>
+          </li>
+          {topLevel.map((category) => (
+            <li key={category.id}>
+              <Link
+                href={`/categories/${category.slug}`}
+                className={NAV_LINK_CLASS}
+              >
+                {category.name}
+              </Link>
+            </li>
+          ))}
+          {hasCollections && (
+            <li>
+              <Link href="/collections" className={NAV_LINK_CLASS}>
+                Collections
+              </Link>
+            </li>
+          )}
+        </ul>
+      </nav>
     </header>
   );
 }

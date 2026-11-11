@@ -17,7 +17,7 @@
  * lock). The line-count cap and the cumulative quantity guard are therefore
  * serialized per cart.
  */
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { ZodType } from "zod";
 
 import {
@@ -442,6 +442,43 @@ export async function getCart(identity: CartIdentity): Promise<CartView> {
   }
 
   return readCartView(normalized);
+}
+
+/**
+ * Total item quantity for an identity — the header badge's read path.
+ *
+ * Read-only: never merges, creates, or locks a cart, and never touches cookies
+ * (a Server Component cannot). A signed-in visitor can still hold a guest cart
+ * cookie until the lazy merge runs (DEC-033); both carts are summed then, which
+ * agrees with the merge because it adds quantities. Those totals diverge only
+ * at the merge's per-line (999) and line-count (50) caps. No identity or no
+ * cart means 0.
+ */
+export async function getCartItemCount(
+  identity: CartIdentity,
+): Promise<number> {
+  const normalized = normalizeIdentity(identity);
+
+  const conditions: SQL[] = [];
+  if (normalized.userId !== null) {
+    conditions.push(eq(carts.user_id, normalized.userId));
+  }
+  if (normalized.guestTokenHash !== null) {
+    conditions.push(eq(carts.token_hash, normalized.guestTokenHash));
+  }
+  if (conditions.length === 0) {
+    return 0;
+  }
+
+  const [row] = await db
+    .select({
+      total: sql<number>`coalesce(sum(${cartItems.quantity}), 0)::int`,
+    })
+    .from(cartItems)
+    .innerJoin(carts, eq(carts.id, cartItems.cart_id))
+    .where(or(...conditions));
+
+  return row?.total ?? 0;
 }
 
 export async function addItem(

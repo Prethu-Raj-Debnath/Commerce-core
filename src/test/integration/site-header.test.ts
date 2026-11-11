@@ -1,7 +1,10 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getSession } = vi.hoisted(() => ({ getSession: vi.fn() }));
+const { getSession, getCartItemCountForPage } = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  getCartItemCountForPage: vi.fn(),
+}));
 
 vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
@@ -21,12 +24,18 @@ vi.mock("@/lib/auth", () => ({
   auth: { api: { getSession } },
 }));
 
+vi.mock("@/modules/cart/cart-page-session", () => ({
+  getCartItemCountForPage,
+}));
+
 import { SiteHeader } from "@/components/storefront/site-header";
 import { resetDatabase } from "@/test/db";
 
 beforeEach(async () => {
   getSession.mockReset();
   getSession.mockResolvedValue(null);
+  getCartItemCountForPage.mockReset();
+  getCartItemCountForPage.mockResolvedValue(0);
   await resetDatabase();
 });
 
@@ -109,5 +118,45 @@ describe("SiteHeader — account navigation", () => {
     getSession.mockRejectedValue(dynamicUsageError);
 
     await expect(SiteHeader()).rejects.toBe(dynamicUsageError);
+  });
+});
+
+describe("SiteHeader — cart badge", () => {
+  it("labels the cart with the singular item count", async () => {
+    getCartItemCountForPage.mockResolvedValue(1);
+
+    const html = renderToStaticMarkup(await SiteHeader());
+
+    expect(html).toContain('aria-label="Cart, 1 item"');
+    expect(html).toContain(">1</span>");
+  });
+
+  it("labels the cart with the plural item count and caps the badge at 99+", async () => {
+    getCartItemCountForPage.mockResolvedValue(3);
+    const three = renderToStaticMarkup(await SiteHeader());
+    expect(three).toContain('aria-label="Cart, 3 items"');
+    expect(three).toContain(">3</span>");
+
+    getCartItemCountForPage.mockResolvedValue(120);
+    const many = renderToStaticMarkup(await SiteHeader());
+    expect(many).toContain('aria-label="Cart, 120 items"');
+    expect(many).toContain(">99+</span>");
+  });
+
+  it("omits the badge when the cart is empty", async () => {
+    getCartItemCountForPage.mockResolvedValue(0);
+
+    const html = renderToStaticMarkup(await SiteHeader());
+
+    expect(html).toContain('aria-label="Cart, 0 items"');
+    expect(html).not.toContain(">0</span>");
+  });
+
+  it("degrades the badge to zero when the count cannot be read", async () => {
+    getCartItemCountForPage.mockRejectedValue(new Error("database unavailable"));
+
+    const html = renderToStaticMarkup(await SiteHeader());
+
+    expect(html).toContain('aria-label="Cart, 0 items"');
   });
 });

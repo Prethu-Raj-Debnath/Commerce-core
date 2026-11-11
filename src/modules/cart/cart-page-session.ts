@@ -14,7 +14,10 @@ import {
   hashGuestToken,
   isValidGuestToken,
 } from "@/modules/cart/guest-token";
-import type { CartIdentity } from "@/modules/cart/services/cart-service";
+import {
+  getCartItemCount,
+  type CartIdentity,
+} from "@/modules/cart/services/cart-service";
 
 export async function resolveCartIdentityForPage(): Promise<CartIdentity> {
   const [session, cookieStore] = await Promise.all([
@@ -32,4 +35,13 @@ export async function resolveCartIdentityForPage(): Promise<CartIdentity> {
     userId: session?.user.id ?? null,
     guestTokenHash,
   };
+}
+
+/**
+ * Total item quantity for the current visitor, for page chrome (the header
+ * badge). Read-only end to end: resolving the identity only reads the session
+ * and the guest cookie, and the count never creates or merges a cart.
+ */
+export async function getCartItemCountForPage(): Promise<number> {
+  return getCartItemCount(await resolveCartIdentityForPage());
 }

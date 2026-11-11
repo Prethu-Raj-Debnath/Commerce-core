@@ -17,30 +17,29 @@ export function ProductCard({ product }: { product: StorefrontProductCard }) {
         href={`/products/${product.slug}`}
         className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {product.primaryImage ? (
-          <Image
-            src={product.primaryImage.url}
-            alt={product.primaryImage.altText ?? product.name}
-            width={480}
-            height={480}
-            className="aspect-square w-full rounded-lg object-cover"
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            className="aspect-square w-full rounded-lg bg-muted"
-          />
-        )}
+        <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
+          {product.primaryImage && (
+            <Image
+              src={product.primaryImage.url}
+              alt={product.primaryImage.altText ?? product.name}
+              width={480}
+              height={480}
+              className="h-full w-full object-contain p-3 transition-transform duration-300 group-hover:scale-105"
+            />
+          )}
+          {!product.inStock && (
+            <span className="absolute left-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-xs font-medium">
+              Out of stock
+            </span>
+          )}
+        </div>
         <div className="mt-2 space-y-1">
-          <h3 className="text-sm font-medium group-hover:underline">
+          <h3 className="text-sm text-foreground line-clamp-2">
             {product.name}
           </h3>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm font-semibold text-foreground">
             {formatPrice(product.minPrice)}
           </p>
-          {!product.inStock && (
-            <p className="text-xs text-muted-foreground">Out of stock</p>
-          )}
         </div>
       </Link>
     </li>
