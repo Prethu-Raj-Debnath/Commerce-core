@@ -114,25 +114,27 @@ describe("/products/[slug] page", () => {
     expect(html).toContain("$12.00");
     expect(html).toContain("In stock");
     expect(html).toContain("Out of stock");
-    // Accessible variant table with real headers.
-    expect(html).toContain("Available variants of Linen Shirt");
-    expect(html).toContain('scope="col"');
+    // Accessible variant picker with native radios.
+    expect(html).toContain("Choose a variant");
+    expect(html.match(/type="radio"/g)).toHaveLength(3);
     expect(html).toContain("<h1");
   });
 
-  it("uses the minimum variant price as the headline price", async () => {
+  it("shows the first in-stock variant's price by default", async () => {
     const { product } = await makePublishedProduct("mug", {
       name: "Mug",
       price: 2500,
     });
-    await variantService.createVariant(product.id, {
+    const cheapVariant = await variantService.createVariant(product.id, {
       sku: "mug-2",
       price: 1000,
     });
+    await inventoryService.setQuantity(cheapVariant.id, 5);
 
     const html = await renderProductPage("mug");
 
-    expect(html).toContain("From $10.00");
+    expect(html).toContain("$10.00");
+    expect(html).not.toContain("From $10.00");
   });
 
   it("orders the gallery by sort_order and applies the variant image fallback", async () => {
@@ -166,12 +168,12 @@ describe("/products/[slug] page", () => {
     });
 
     const html = await renderProductPage("gallery");
-    const rows = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? [];
-    const rowFor = (label: string) =>
-      rows.find((row) => row.includes(label)) ?? "";
+    const cards = html.match(/<label[^>]*>[\s\S]*?<\/label>/g) ?? [];
+    const cardFor = (label: string) =>
+      cards.find((card) => card.includes(label)) ?? "";
 
-    expect(rowFor("Size: S")).toContain(imageKey(imageB));
-    expect(rowFor("Size: M")).toContain(imageKey(imageA));
+    expect(cardFor("Size: S")).toContain(imageKey(imageB));
+    expect(cardFor("Size: M")).toContain(imageKey(imageA));
   });
 
   it("renders a placeholder when the product has no images", async () => {
@@ -190,6 +192,7 @@ describe("/products/[slug] page", () => {
     const html = await renderProductPage("nostock");
 
     expect(html).toContain("Out of stock");
+    expect(html).not.toContain("Choose a variant");
   });
 
   it("returns 404 for unknown, draft, disabled, and soft-deleted slugs", async () => {

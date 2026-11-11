@@ -6,11 +6,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-
-export type AddToCartVariant = {
-  id: string;
-  label: string;
-};
+import { useProductSelection } from "@/components/storefront/product-selection";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -59,26 +55,25 @@ function RefreshAfterSuccess() {
 }
 
 /**
- * Add-to-cart form (DEC-036). Receives only the variants the product page
- * already determined are in stock — it neither recomputes availability nor
- * formats option labels. It sends only the variant id and quantity; prices are
- * never computed or submitted.
+ * Add-to-cart form (DEC-036). Reads the variant chosen through the product
+ * selection context — it neither recomputes availability nor formats option
+ * labels. It sends only the variant id and quantity; prices are never computed
+ * or submitted.
  */
-export function AddToCartForm({
-  variants,
-}: {
-  variants: AddToCartVariant[];
-}) {
-  const [variantId, setVariantId] = useState(variants[0]?.id ?? "");
+export function AddToCartForm() {
+  const { selectedVariant } = useProductSelection();
   const [quantity, setQuantity] = useState("1");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [added, setAdded] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  if (variants.length === 0) {
+  if (!selectedVariant) {
     return <Button disabled>Out of stock</Button>;
   }
+
+  const variantId = selectedVariant.id;
+  const inStock = selectedVariant.inStock;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -119,27 +114,6 @@ export function AddToCartForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      {variants.length > 1 && (
-        <div className="space-y-1">
-          <label htmlFor="cart-variant" className="text-sm font-medium">
-            Variant
-          </label>
-          <select
-            id="cart-variant"
-            value={variantId}
-            onChange={(event) => setVariantId(event.target.value)}
-            disabled={pending}
-            className="h-10 w-full rounded-lg border  bg-transparent px-3 py-1 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {variants.map((variant) => (
-              <option key={variant.id} value={variant.id}>
-                {variant.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
       <div className="space-y-1">
         <label htmlFor="cart-quantity" className="text-sm font-medium">
           Quantity
@@ -156,8 +130,13 @@ export function AddToCartForm({
         />
       </div>
 
-      <Button type="submit" size="lg" className="w-full" disabled={pending}>
-        Add to cart
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        disabled={pending || !inStock}
+      >
+        {inStock ? "Add to cart" : "Out of stock"}
       </Button>
 
       {error !== null && (
