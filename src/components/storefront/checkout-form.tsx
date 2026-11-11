@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { countries } from "@/lib/countries";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
 const CONFLICT_ERROR =
@@ -246,7 +247,7 @@ export function CheckoutForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5">
+    <form onSubmit={handleSubmit} className="space-y-8">
       {error !== null && (
         <p
           ref={alertRef}
@@ -258,158 +259,173 @@ export function CheckoutForm({
         </p>
       )}
 
-      <div className="space-y-1">
-        <label htmlFor="checkout-email" className="text-sm font-medium">
-          Email
-        </label>
-        <Input
-          id="checkout-email"
-          type="email"
-          autoComplete="email"
-          value={values.email}
-          onChange={(event) => update("email", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
+      <fieldset className="space-y-4">
+        <legend className="text-lg font-semibold">Contact</legend>
 
-      {isGuest && (
-        <>
+        <div className="space-y-1">
+          <label htmlFor="checkout-email" className="text-sm font-medium">
+            Email
+          </label>
+          <Input
+            id="checkout-email"
+            type="email"
+            autoComplete="email"
+            value={values.email}
+            onChange={(event) => update("email", event.target.value)}
+            disabled={submitting}
+          />
+        </div>
+
+        {isGuest && (
+          <>
+            <div className="space-y-1">
+              <label
+                htmlFor="checkout-confirm-email"
+                className="text-sm font-medium"
+              >
+                Confirm email
+              </label>
+              <Input
+                id="checkout-confirm-email"
+                type="email"
+                autoComplete="off"
+                value={values.confirmEmail}
+                onChange={(event) => update("confirmEmail", event.target.value)}
+                disabled={submitting}
+              />
+              <p className="text-sm text-muted-foreground">
+                We use this address to send your order link.
+              </p>
+            </div>
+
+            <p className="text-sm text-muted-foreground">
+              Have an account?{" "}
+              <Link
+                href="/sign-in?callbackUrl=%2Fcheckout"
+                className="underline hover:text-foreground"
+              >
+                Sign in
+              </Link>
+            </p>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset className="space-y-4">
+        <legend className="text-lg font-semibold">Shipping address</legend>
+
+        <div className="space-y-1">
+          <label htmlFor="checkout-name" className="text-sm font-medium">
+            Full name
+          </label>
+          <Input
+            id="checkout-name"
+            type="text"
+            autoComplete="name"
+            value={values.name}
+            onChange={(event) => update("name", event.target.value)}
+            disabled={submitting}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="checkout-country" className="text-sm font-medium">
+            Country
+          </label>
+          <select
+            id="checkout-country"
+            autoComplete="country"
+            value={values.country}
+            onChange={(event) => update("country", event.target.value)}
+            disabled={submitting}
+            className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm"
+          >
+            <option value="">Select a country</option>
+            {countries.map((country) => (
+              <option key={country.code} value={country.code}>
+                {country.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="checkout-line1" className="text-sm font-medium">
+            Address line 1
+          </label>
+          <Input
+            id="checkout-line1"
+            type="text"
+            autoComplete="address-line1"
+            value={values.line1}
+            onChange={(event) => update("line1", event.target.value)}
+            disabled={submitting}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="checkout-line2" className="text-sm font-medium">
+            Address line 2 (optional)
+          </label>
+          <Input
+            id="checkout-line2"
+            type="text"
+            autoComplete="address-line2"
+            value={values.line2}
+            onChange={(event) => update("line2", event.target.value)}
+            disabled={submitting}
+          />
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1">
-            <label
-              htmlFor="checkout-confirm-email"
-              className="text-sm font-medium"
-            >
-              Confirm email
+            <label htmlFor="checkout-city" className="text-sm font-medium">
+              City
             </label>
             <Input
-              id="checkout-confirm-email"
-              type="email"
-              autoComplete="off"
-              value={values.confirmEmail}
-              onChange={(event) => update("confirmEmail", event.target.value)}
+              id="checkout-city"
+              type="text"
+              autoComplete="address-level2"
+              value={values.city}
+              onChange={(event) => update("city", event.target.value)}
               disabled={submitting}
             />
-            <p className="text-sm text-muted-foreground">
-              We use this address to send your order link.
-            </p>
           </div>
 
-          <p className="text-sm text-muted-foreground">
-            Have an account?{" "}
-            <Link
-              href="/sign-in?callbackUrl=%2Fcheckout"
-              className="underline hover:text-foreground"
+          <div className="space-y-1">
+            <label htmlFor="checkout-region" className="text-sm font-medium">
+              State / region (optional)
+            </label>
+            <Input
+              id="checkout-region"
+              type="text"
+              autoComplete="address-level1"
+              value={values.region}
+              onChange={(event) => update("region", event.target.value)}
+              disabled={submitting}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label
+              htmlFor="checkout-postal-code"
+              className="text-sm font-medium"
             >
-              Sign in
-            </Link>
-          </p>
-        </>
-      )}
+              Postal code
+            </label>
+            <Input
+              id="checkout-postal-code"
+              type="text"
+              autoComplete="postal-code"
+              value={values.postalCode}
+              onChange={(event) => update("postalCode", event.target.value)}
+              disabled={submitting}
+            />
+          </div>
+        </div>
+      </fieldset>
 
-      <div className="space-y-1">
-        <label htmlFor="checkout-name" className="text-sm font-medium">
-          Full name
-        </label>
-        <Input
-          id="checkout-name"
-          type="text"
-          autoComplete="name"
-          value={values.name}
-          onChange={(event) => update("name", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="checkout-line1" className="text-sm font-medium">
-          Address line 1
-        </label>
-        <Input
-          id="checkout-line1"
-          type="text"
-          autoComplete="address-line1"
-          value={values.line1}
-          onChange={(event) => update("line1", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="checkout-line2" className="text-sm font-medium">
-          Address line 2 (optional)
-        </label>
-        <Input
-          id="checkout-line2"
-          type="text"
-          autoComplete="address-line2"
-          value={values.line2}
-          onChange={(event) => update("line2", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="checkout-city" className="text-sm font-medium">
-          City
-        </label>
-        <Input
-          id="checkout-city"
-          type="text"
-          autoComplete="address-level2"
-          value={values.city}
-          onChange={(event) => update("city", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="checkout-region" className="text-sm font-medium">
-          State / region (optional)
-        </label>
-        <Input
-          id="checkout-region"
-          type="text"
-          autoComplete="address-level1"
-          value={values.region}
-          onChange={(event) => update("region", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="checkout-postal-code" className="text-sm font-medium">
-          Postal code
-        </label>
-        <Input
-          id="checkout-postal-code"
-          type="text"
-          autoComplete="postal-code"
-          value={values.postalCode}
-          onChange={(event) => update("postalCode", event.target.value)}
-          disabled={submitting}
-        />
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="checkout-country" className="text-sm font-medium">
-          Country
-        </label>
-        <Input
-          id="checkout-country"
-          type="text"
-          autoComplete="country"
-          maxLength={2}
-          value={values.country}
-          onChange={(event) => update("country", event.target.value)}
-          onBlur={() => update("country", values.country.trim().toUpperCase())}
-          disabled={submitting}
-        />
-        <p className="text-sm text-muted-foreground">
-          Two-letter country code, e.g. US
-        </p>
-      </div>
-
-      <Button type="submit" disabled={submitting}>
+      <Button type="submit" size="lg" className="w-full" disabled={submitting}>
         Continue to payment
       </Button>
     </form>

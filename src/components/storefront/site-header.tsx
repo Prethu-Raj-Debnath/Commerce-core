@@ -95,7 +95,7 @@ export async function SiteHeader() {
         </div>
       </div>
       <nav aria-label="Storefront navigation" className="border-t">
-        <ul className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto px-4 sm:px-6">
+        <ul className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
           <li>
             <Link href="/products" className={NAV_LINK_CLASS}>
               Shop all

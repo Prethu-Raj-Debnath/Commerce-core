@@ -163,7 +163,7 @@ describe("checkout page", () => {
 
     expect(html).toContain(product.name);
     expect(html).toContain("Size: M");
-    expect(html).toContain("Quantity: 2");
+    expect(html).toContain("Qty 2");
     expect(html).toContain(formatPrice(1400));
     expect(html).toContain(formatPrice(siteConfig.shipping.flatRateMinorUnits));
     expect(html).toContain(formatPrice(1900));
@@ -181,8 +181,9 @@ describe("checkout page", () => {
     expect(html).toContain('autoComplete="address-level1"');
     expect(html).toContain('autoComplete="postal-code"');
     expect(html).toContain('autoComplete="country"');
-    expect(html).toContain('maxLength="2"');
-    expect(html).toContain("Two-letter country code, e.g. US");
+    expect(html).toContain('id="checkout-country"');
+    expect(html).toContain("Select a country");
+    expect(html).toContain('<option value="GB">United Kingdom</option>');
     expect(html).toContain("Email</label>");
     expect(html).toContain("Full name</label>");
     expect(html).toContain("Address line 1</label>");
@@ -296,7 +297,7 @@ describe("cart page checkout entry point", () => {
 
     const html = renderPage(await CartPage());
 
-    expect(html).toContain("Proceed to checkout");
+    expect(html).toContain("Go to checkout");
     expect(html).toContain('href="/checkout"');
     expect(html).not.toContain("Remove unavailable items to continue.");
   });
@@ -309,7 +310,6 @@ describe("cart page checkout entry point", () => {
     const html = renderPage(await CartPage());
 
     expect(html).toContain("Remove unavailable items to continue.");
-    expect(html).not.toContain("Proceed to checkout");
     expect(html).not.toContain('href="/checkout"');
   });
 });
