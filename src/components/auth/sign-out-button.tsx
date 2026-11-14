@@ -6,12 +6,21 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth/client";
 
+type SignOutButtonProps = Pick<
+  React.ComponentProps<typeof Button>,
+  "variant" | "size" | "className"
+>;
+
 /**
  * Signs the user out via better-auth's `/sign-out`, then returns to the
  * homepage and refreshes so the server-rendered header reflects the ended
  * session. Disabled while the sign-out request is pending.
  */
-export function SignOutButton() {
+export function SignOutButton({
+  variant,
+  size,
+  className,
+}: SignOutButtonProps = {}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
 
@@ -32,7 +41,13 @@ export function SignOutButton() {
 
   return (
     <form onSubmit={handleSubmit} className="inline">
-      <Button type="submit" disabled={pending}>
+      <Button
+        type="submit"
+        variant={variant}
+        size={size}
+        className={className}
+        disabled={pending}
+      >
         {pending ? "Signing out..." : "Sign out"}
       </Button>
     </form>

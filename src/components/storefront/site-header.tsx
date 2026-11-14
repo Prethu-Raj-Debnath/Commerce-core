@@ -3,6 +3,8 @@ import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 
 import { AccountNav } from "./account-nav";
+import { MobileAccountNav } from "./mobile-account-nav";
+import { MobileMenu } from "./mobile-menu";
 import { SearchForm } from "@/components/storefront/search-form";
 import { siteConfig } from "@/lib/config/site";
 import { getCartItemCountForPage } from "@/modules/cart/cart-page-session";
@@ -50,6 +52,16 @@ export async function SiteHeader() {
   const topLevel = categories.filter((category) => category.parent_id === null);
   const hasCollections = publishedCollections.length > 0;
   const cartLabel = `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}`;
+  const navLinks = [
+    { href: "/products", label: "Shop all" },
+    ...topLevel.map((category) => ({
+      href: `/categories/${category.slug}`,
+      label: category.name,
+    })),
+    ...(hasCollections
+      ? [{ href: "/collections", label: "Collections" }]
+      : []),
+  ];
 
   return (
     <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
@@ -61,6 +73,7 @@ export async function SiteHeader() {
       </a>
       <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
         <div className="flex items-center gap-4 py-3">
+          <MobileMenu links={navLinks}>{await MobileAccountNav()}</MobileMenu>
           <Link
             href="/"
             className="text-lg font-semibold whitespace-nowrap tracking-tight"
@@ -94,30 +107,18 @@ export async function SiteHeader() {
           <SearchForm />
         </div>
       </div>
-      <nav aria-label="Storefront navigation" className="border-t">
+      <nav
+        aria-label="Storefront navigation"
+        className="hidden border-t md:block"
+      >
         <ul className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-          <li>
-            <Link href="/products" className={NAV_LINK_CLASS}>
-              Shop all
-            </Link>
-          </li>
-          {topLevel.map((category) => (
-            <li key={category.id}>
-              <Link
-                href={`/categories/${category.slug}`}
-                className={NAV_LINK_CLASS}
-              >
-                {category.name}
+          {navLinks.map((link) => (
+            <li key={link.href}>
+              <Link href={link.href} className={NAV_LINK_CLASS}>
+                {link.label}
               </Link>
             </li>
           ))}
-          {hasCollections && (
-            <li>
-              <Link href="/collections" className={NAV_LINK_CLASS}>
-                Collections
-              </Link>
-            </li>
-          )}
         </ul>
       </nav>
     </header>

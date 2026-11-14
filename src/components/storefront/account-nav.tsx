@@ -2,7 +2,7 @@ import { User } from "lucide-react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 
-import { SignOutButton } from "@/components/auth/sign-out-button";
+import { AccountMenu } from "./account-menu";
 import { buttonVariants } from "@/components/ui/button";
 import { getSession } from "@/lib/auth/server";
 import { cn } from "@/lib/utils";
@@ -11,17 +11,14 @@ import { cn } from "@/lib/utils";
 const ICON_LINK_CLASS =
   "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-const TEXT_LINK_CLASS =
-  "text-sm font-medium text-muted-foreground transition-colors hover:text-foreground";
-
 /**
- * Account links for the storefront header. Reads the session on every
- * render so signed-in and signed-out visitors always see the right links.
+ * Account controls for the storefront header. Reads the session on every
+ * render so signed-in and signed-out visitors always see the right controls.
  *
- * Mobile shows a single User icon (to /sign-in when signed out, /account when
- * signed in). From md up, signed-out visitors get "Sign in" and "Sign up", and
- * signed-in visitors get Orders, Admin (admins only), and Sign out alongside
- * the icon. Never renders the user's name, email, or id.
+ * Signed in: a single account menu (icon trigger with the account links and
+ * sign out inside the popup). Signed out: a single User icon to /sign-in on
+ * mobile, and "Sign in" plus "Sign up" from md up. Never renders the user's
+ * name, email, or id in the initial markup.
  *
  * The header's auth links stay plain (no callbackUrl) because a Server
  * Component has no supported, cheap way to read the current path; the proxy
@@ -71,30 +68,11 @@ export async function AccountNav() {
     );
   }
 
-  const isAdmin = session.user.role === "admin";
-
   return (
-    <>
-      <Link href="/account" aria-label="Account" className={ICON_LINK_CLASS}>
-        <User aria-hidden="true" className="size-5" />
-      </Link>
-      <Link
-        href="/orders"
-        className={cn(TEXT_LINK_CLASS, "hidden md:inline")}
-      >
-        Orders
-      </Link>
-      {isAdmin ? (
-        <Link
-          href="/admin"
-          className={cn(TEXT_LINK_CLASS, "hidden md:inline")}
-        >
-          Admin
-        </Link>
-      ) : null}
-      <div className="hidden md:block">
-        <SignOutButton />
-      </div>
-    </>
+    <AccountMenu
+      name={session.user.name || null}
+      email={session.user.email}
+      isAdmin={session.user.role === "admin"}
+    />
   );
 }

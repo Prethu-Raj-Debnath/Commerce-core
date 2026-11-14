@@ -62,7 +62,7 @@ describe("SiteHeader — account navigation", () => {
     expect(html).not.toContain("Sign out");
   });
 
-  it("signed in: shows Account, Orders, and Sign out and no Sign in; never renders name, email, or id", async () => {
+  it("signed in: renders the account menu trigger and no sign-in links; never renders name, email, or id", async () => {
     getSession.mockResolvedValue(
       sessionFor({
         id: "user-1",
@@ -74,11 +74,9 @@ describe("SiteHeader — account navigation", () => {
 
     const html = renderToStaticMarkup(await SiteHeader());
 
-    expect(html).toContain('href="/account"');
-    expect(html).toContain("Account");
-    expect(html).toContain('href="/orders"');
-    expect(html).toContain("Orders");
-    expect(html).toContain("Sign out");
+    // The popup is client-only until opened, so the trigger is the only
+    // account control in the server-rendered markup.
+    expect(html).toContain('aria-label="Account menu"');
     expect(html).not.toContain("Sign in");
     expect(html).not.toContain("Sign up");
     expect(html).not.toContain('href="/admin"');
@@ -87,7 +85,7 @@ describe("SiteHeader — account navigation", () => {
     expect(html).not.toContain("ada-customer@example.com");
   });
 
-  it("admin role: also shows an Admin link; customers never see it", async () => {
+  it("admin role: renders the account menu trigger", async () => {
     getSession.mockResolvedValue(
       sessionFor({
         id: "user-2",
@@ -99,11 +97,7 @@ describe("SiteHeader — account navigation", () => {
 
     const html = renderToStaticMarkup(await SiteHeader());
 
-    expect(html).toContain("Account");
-    expect(html).toContain("Orders");
-    expect(html).toContain('href="/admin"');
-    expect(html).toContain("Admin");
-    expect(html).toContain("Sign out");
+    expect(html).toContain('aria-label="Account menu"');
     expect(html).not.toContain("Sign in");
     expect(html).not.toContain("user-2");
     expect(html).not.toContain("Admin User");
