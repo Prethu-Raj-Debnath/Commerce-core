@@ -9,6 +9,11 @@ export const siteConfig = {
   name: "Commerce-Core",
   description:
     "A production-oriented e-commerce foundation for small and medium-sized businesses.",
+  /** Fill these in; empty values are hidden in the footer. */
+  supportEmail: "prethuraj2002@gmail.com",
+  social: [{
+    label:"fblabel",href:"www.facebook.com"
+  }] as ReadonlyArray<{ label: string; href: string }>,
   /** Public base URL (DEC-004 canonical URLs / sitemap build on this). */
   url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
   /** Visual theme: atelier | botanical | cobalt | obsidian. */
