@@ -75,6 +75,37 @@ describe("storefront homepage", () => {
     expect(text).toContain(siteConfig.description);
   });
 
+  it("renders the hero image when present and the themed band when absent", async () => {
+    const themed = renderPage(await HomePage());
+    expect(themed).toContain("bg-primary");
+    expect(themed).not.toContain("min-h-[22rem]");
+
+    const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME;
+    process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
+    try {
+      await homepageService.updateHomepageContent({
+        heading: "Image Hero",
+        heroImage: {
+          publicId: "commerce-core/homepage/hero-banner",
+          url: "https://res.cloudinary.com/test-cloud/image/upload/v1/hero-banner.jpg",
+        },
+      });
+    } finally {
+      if (originalCloudName === undefined) {
+        delete process.env.CLOUDINARY_CLOUD_NAME;
+      } else {
+        process.env.CLOUDINARY_CLOUD_NAME = originalCloudName;
+      }
+    }
+
+    const withImage = renderPage(await HomePage());
+    expect(withImage).toContain("Image Hero");
+    expect(withImage).toContain("res.cloudinary.com");
+    expect(withImage).toContain("hero-banner.jpg");
+    expect(withImage).toContain("min-h-[22rem]");
+    expect(withImage).not.toContain("bg-primary");
+  });
+
   it("renders custom hero and featured collection rows (DEC-047)", async () => {
     const col = await collectionService.createCollection({
       name: "Curated Autumn",

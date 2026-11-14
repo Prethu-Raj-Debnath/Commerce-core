@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -48,6 +49,9 @@ async function readErrorMessage(
   return defaultMessage;
 }
 
+const MAX_HERO_IMAGE_BYTES = 8 * 1024 * 1024;
+const HERO_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
+
 export function HomepageForm({
   initialData,
   availableCollections,
@@ -58,6 +62,19 @@ export function HomepageForm({
   );
   const [ctaLabel, setCtaLabel] = useState(initialData.hero.ctaLabel ?? "");
   const [ctaHref, setCtaHref] = useState(initialData.hero.ctaHref ?? "");
+
+  // Hero background image. `heroImageTouched` lets an untouched form omit the
+  // key entirely, while an explicit removal sends null.
+  const [heroImage, setHeroImage] = useState<{
+    publicId: string;
+    url: string;
+  } | null>(initialData.hero.heroImage);
+  const [heroImageTouched, setHeroImageTouched] = useState(false);
+  const [heroImageUrl, setHeroImageUrl] = useState("");
+  const [imageAction, setImageAction] = useState<"upload" | "import" | null>(
+    null,
+  );
+  const [imageError, setImageError] = useState<string | null>(null);
 
   // Featured collections
   const [selectedCollections, setSelectedCollections] = useState<
@@ -117,6 +134,140 @@ export function HomepageForm({
     setSelectedCollections(next);
   }
 
+  async function uploadHeroImage(
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) {
+    const input = event.target;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    setImageError(null);
+
+    if (file.size > MAX_HERO_IMAGE_BYTES) {
+      setImageError("Image exceeds the 8 MB limit.");
+      input.value = "";
+      return;
+    }
+
+    setImageAction("upload");
+    try {
+      const signatureResponse = await fetch("/api/admin/uploads/signature", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: "homepage-hero" }),
+      });
+      if (!signatureResponse.ok) {
+        throw new Error(
+          await readErrorMessage(
+            signatureResponse,
+            "Unable to prepare image upload.",
+          ),
+        );
+      }
+
+      const signature: unknown = await signatureResponse.json();
+      if (
+        !isRecord(signature) ||
+        typeof signature.cloudName !== "string" ||
+        typeof signature.apiKey !== "string" ||
+        typeof signature.signature !== "string" ||
+        typeof signature.folder !== "string" ||
+        typeof signature.timestamp !== "number"
+      ) {
+        throw new Error("Unable to prepare image upload.");
+      }
+
+      const body = new FormData();
+      body.set("file", file);
+      body.set("api_key", signature.apiKey);
+      body.set("timestamp", String(signature.timestamp));
+      body.set("signature", signature.signature);
+      body.set("folder", signature.folder);
+
+      const cloudinaryResponse = await fetch(
+        `https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload`,
+        { method: "POST", body },
+      );
+      const uploaded: unknown = await cloudinaryResponse.json();
+      if (
+        !cloudinaryResponse.ok ||
+        !isRecord(uploaded) ||
+        typeof uploaded.public_id !== "string" ||
+        typeof uploaded.secure_url !== "string"
+      ) {
+        throw new Error("Image upload failed.");
+      }
+
+      setHeroImage({
+        publicId: uploaded.public_id,
+        url: uploaded.secure_url,
+      });
+      setHeroImageTouched(true);
+    } catch (caught) {
+      setImageError(
+        caught instanceof Error ? caught.message : "Image upload failed.",
+      );
+    } finally {
+      input.value = "";
+      setImageAction(null);
+    }
+  }
+
+  async function importHeroImage() {
+    const trimmed = heroImageUrl.trim();
+    if (!trimmed) {
+      setImageError("Enter an image URL to import.");
+      return;
+    }
+    if (trimmed.length > 2048) {
+      setImageError("Image URL must be at most 2048 characters.");
+      return;
+    }
+
+    setImageError(null);
+    setImageAction("import");
+    try {
+      const response = await fetch("/api/admin/uploads/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trimmed, target: "homepage-hero" }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(
+            response,
+            "That link couldn't be imported as an image.",
+          ),
+        );
+      }
+
+      const imported: unknown = await response.json();
+      if (
+        !isRecord(imported) ||
+        typeof imported.publicId !== "string" ||
+        typeof imported.url !== "string"
+      ) {
+        throw new Error("Unable to import that image.");
+      }
+
+      setHeroImage({ publicId: imported.publicId, url: imported.url });
+      setHeroImageTouched(true);
+      setHeroImageUrl("");
+    } catch (caught) {
+      setImageError(
+        caught instanceof Error ? caught.message : "Image import failed.",
+      );
+    } finally {
+      setImageAction(null);
+    }
+  }
+
+  function removeHeroImage() {
+    setHeroImage(null);
+    setHeroImageTouched(true);
+    setImageError(null);
+  }
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSaving) return;
@@ -136,6 +287,7 @@ export function HomepageForm({
       ctaLabel: trimmedCtaLabel.length > 0 ? trimmedCtaLabel : null,
       ctaHref: trimmedCtaHref.length > 0 ? trimmedCtaHref : null,
       collectionIds: selectedCollections.map((c) => c.id),
+      ...(heroImageTouched ? { heroImage } : {}),
     };
 
     try {
@@ -255,6 +407,109 @@ export function HomepageForm({
                 Must be a relative path starting with &apos;/&apos; or an https:// URL.
               </p>
             </div>
+          </div>
+
+          <div className="space-y-3 border-t pt-4">
+            <div className="space-y-1">
+              <h3 className="text-sm font-medium">Background image</h3>
+              <p className="text-xs text-muted-foreground">
+                Wide landscape photos work best (about 1600x700 px or larger,
+                under 8 MB). Your heading sits on a dark overlay so most photos
+                stay readable.
+              </p>
+            </div>
+
+            <div className="relative aspect-[16/6] w-full overflow-hidden rounded-lg border bg-muted">
+              {heroImage ? (
+                <>
+                  <Image
+                    src={heroImage.url}
+                    alt=""
+                    fill
+                    sizes="(min-width: 1024px) 720px, 100vw"
+                    className="object-cover"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 to-black/10"
+                  />
+                  <p className="absolute inset-x-0 bottom-0 p-4 text-lg font-semibold text-white">
+                    {heading.trim() || "Your heading"}
+                  </p>
+                </>
+              ) : (
+                <p className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+                  No image: the hero uses the theme color.
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="hero-image-upload">Upload image</Label>
+                <input
+                  id="hero-image-upload"
+                  type="file"
+                  accept={HERO_IMAGE_ACCEPT}
+                  onChange={(event) => void uploadHeroImage(event)}
+                  disabled={isSaving || imageAction !== null}
+                  className="block w-full text-sm"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="hero-image-url">Use an image link</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="hero-image-url"
+                    type="url"
+                    value={heroImageUrl}
+                    onChange={(event) => setHeroImageUrl(event.target.value)}
+                    placeholder="https://example.com/hero.jpg"
+                    disabled={isSaving || imageAction !== null}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void importHeroImage()}
+                    disabled={
+                      isSaving ||
+                      imageAction !== null ||
+                      heroImageUrl.trim().length === 0
+                    }
+                  >
+                    {imageAction === "import" ? "Importing..." : "Import"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              {heroImage && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={removeHeroImage}
+                  disabled={isSaving || imageAction !== null}
+                >
+                  Remove image
+                </Button>
+              )}
+              {imageAction === "upload" && (
+                <span className="text-xs text-muted-foreground">
+                  Uploading...
+                </span>
+              )}
+            </div>
+
+            {imageError && (
+              <div
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {imageError}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
