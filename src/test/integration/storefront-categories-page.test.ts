@@ -200,7 +200,7 @@ describe("/categories/[slug] page", () => {
   });
 
   it("handles empty categories and pages beyond the last one", async () => {
-    const empty = await categoryService.createCategory({
+    await categoryService.createCategory({
       name: "Empty",
       slug: "empty",
     });

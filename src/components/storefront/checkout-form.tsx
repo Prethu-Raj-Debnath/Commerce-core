@@ -429,7 +429,7 @@ export function CheckoutForm({
         Continue to payment
       </Button>
       <p className="text-center text-sm text-muted-foreground">
-        You'll enter your payment details securely on the next step.
+        You&apos;ll enter your payment details securely on the next step.
       </p>
     </form>
   );
