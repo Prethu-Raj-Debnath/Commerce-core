@@ -362,6 +362,8 @@ export const homepageContent = pgTable(
     hero_subheading: text("hero_subheading"),
     cta_label: text("cta_label"),
     cta_href: text("cta_href"),
+    hero_image_public_id: text("hero_image_public_id"),
+    hero_image_url: text("hero_image_url"),
     updated_at: timestamp("updated_at", { withTimezone: true, mode: "date" })
       .notNull()
       .defaultNow(),
@@ -371,6 +373,10 @@ export const homepageContent = pgTable(
     check(
       "homepage_content_cta_pair",
       sql`(${table.cta_label} IS NULL AND ${table.cta_href} IS NULL) OR (${table.cta_label} IS NOT NULL AND ${table.cta_href} IS NOT NULL)`,
+    ),
+    check(
+      "homepage_content_hero_image_pair",
+      sql`(${table.hero_image_public_id} IS NULL AND ${table.hero_image_url} IS NULL) OR (${table.hero_image_public_id} IS NOT NULL AND ${table.hero_image_url} IS NOT NULL)`,
     ),
   ],
 );

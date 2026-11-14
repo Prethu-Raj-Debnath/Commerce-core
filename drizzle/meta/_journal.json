@@ -50,6 +50,13 @@
       "when": 1794239426491,
       "tag": "0006_jazzy_metal_master",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794633813912,
+      "tag": "0007_wandering_wiccan",
+      "breakpoints": true
     }
   ]
 }

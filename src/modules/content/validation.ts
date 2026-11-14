@@ -51,6 +51,55 @@ export function isValidCtaHref(href: string): boolean {
   return false;
 }
 
+export const HERO_IMAGE_PUBLIC_ID_PREFIX = "commerce-core/homepage/";
+
+/**
+ * A hero image URL must be an https URL served by this project's Cloudinary
+ * account. The cloud-name-dependent part is skipped when the environment is
+ * unavailable at validation time; the service performs the same check again
+ * and rejects the request with a BadRequestError.
+ */
+export function isValidHeroImageUrl(
+  url: string,
+  cloudName = process.env.CLOUDINARY_CLOUD_NAME,
+): boolean {
+  if (!cloudName) return false;
+
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "res.cloudinary.com" &&
+      parsed.pathname.startsWith(`/${cloudName}/`)
+    );
+  } catch {
+    return false;
+  }
+}
+
+const heroImageSchema = z
+  .object({
+    publicId: z
+      .string()
+      .trim()
+      .min(1, "Hero image public ID is required."),
+    url: z.string().trim().min(1, "Hero image URL is required."),
+  })
+  .refine((image) => image.publicId.startsWith(HERO_IMAGE_PUBLIC_ID_PREFIX), {
+    message: 'Hero image public ID must start with "commerce-core/homepage/".',
+    path: ["publicId"],
+  })
+  .refine(
+    (image) =>
+      !process.env.CLOUDINARY_CLOUD_NAME ||
+      isValidHeroImageUrl(image.url, process.env.CLOUDINARY_CLOUD_NAME),
+    {
+      message:
+        "Hero image URL must be an https URL on this Cloudinary account.",
+      path: ["url"],
+    },
+  );
+
 const uuidSchema = z.string().uuid("Invalid collection ID.");
 
 export const updateHomepageSchema = z
@@ -89,6 +138,7 @@ export const updateHomepageSchema = z
       )
       .optional()
       .default([]),
+    heroImage: heroImageSchema.nullable().optional(),
   })
   .refine(
     (data) => {

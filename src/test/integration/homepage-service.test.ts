@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { destroy, getCloudinary } = vi.hoisted(() => ({
+  destroy: vi.fn(),
+  getCloudinary: vi.fn(),
+}));
+
+vi.mock("@/lib/cloudinary/client", () => ({ getCloudinary }));
 
 import { BadRequestError } from "@/lib/api/errors";
 import { siteConfig } from "@/lib/config/site";
@@ -10,8 +17,24 @@ import * as productService from "@/modules/catalog/services/product-service";
 import * as homepageService from "@/modules/content/services/homepage-service";
 import { resetDatabase } from "@/test/db";
 
+const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME;
+const cloudName = "test-cloud";
+
 beforeEach(async () => {
+  process.env.CLOUDINARY_CLOUD_NAME = cloudName;
+  destroy.mockReset();
+  destroy.mockResolvedValue({ result: "ok" });
+  getCloudinary.mockReset();
+  getCloudinary.mockReturnValue({ uploader: { destroy } });
   await resetDatabase();
+});
+
+afterAll(() => {
+  if (originalCloudName === undefined) {
+    delete process.env.CLOUDINARY_CLOUD_NAME;
+  } else {
+    process.env.CLOUDINARY_CLOUD_NAME = originalCloudName;
+  }
 });
 
 async function makeProduct(name: string, slug: string, publish = true) {
@@ -241,6 +264,82 @@ describe("homepage-service (DEC-047)", () => {
       admin = await homepageService.getHomepageContentAdmin();
       expect(admin.featuredCollections).toHaveLength(1);
       expect(admin.featuredCollections[0].id).toBe(col1.id);
+    });
+  });
+
+  describe("hero image", () => {
+    const firstHeroImage = {
+      publicId: "commerce-core/homepage/hero-banner",
+      url: `https://res.cloudinary.com/${cloudName}/image/upload/v1/hero-banner.jpg`,
+    };
+    const secondHeroImage = {
+      publicId: "commerce-core/homepage/hero-banner-2",
+      url: `https://res.cloudinary.com/${cloudName}/image/upload/v1/hero-banner-2.jpg`,
+    };
+
+    it("sets a hero image for admin and storefront reads", async () => {
+      await homepageService.updateHomepageContent({
+        heading: "Hero",
+        heroImage: firstHeroImage,
+      });
+
+      const admin = await homepageService.getHomepageContentAdmin();
+      expect(admin.hero.heroImage).toEqual(firstHeroImage);
+      expect(admin.heroImage).toEqual(firstHeroImage);
+
+      const storefront = await homepageService.getHomepageForStorefront();
+      expect(storefront.hero.heroImage).toEqual(firstHeroImage);
+      expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it("keeps the existing image when heroImage is omitted", async () => {
+      await homepageService.updateHomepageContent({
+        heading: "First",
+        heroImage: firstHeroImage,
+      });
+
+      await homepageService.updateHomepageContent({ heading: "Second" });
+
+      const admin = await homepageService.getHomepageContentAdmin();
+      expect(admin.hero.heroImage).toEqual(firstHeroImage);
+      expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it("removes the image and deletes the old asset", async () => {
+      await homepageService.updateHomepageContent({
+        heading: "With image",
+        heroImage: firstHeroImage,
+      });
+
+      await homepageService.updateHomepageContent({
+        heading: "Without image",
+        heroImage: null,
+      });
+
+      const admin = await homepageService.getHomepageContentAdmin();
+      expect(admin.hero.heroImage).toBeNull();
+      expect(destroy).toHaveBeenCalledWith(firstHeroImage.publicId, {
+        resource_type: "image",
+      });
+    });
+
+    it("replaces the image and deletes only the previous asset", async () => {
+      await homepageService.updateHomepageContent({
+        heading: "With first image",
+        heroImage: firstHeroImage,
+      });
+
+      await homepageService.updateHomepageContent({
+        heading: "With second image",
+        heroImage: secondHeroImage,
+      });
+
+      const admin = await homepageService.getHomepageContentAdmin();
+      expect(admin.hero.heroImage).toEqual(secondHeroImage);
+      expect(destroy).toHaveBeenCalledTimes(1);
+      expect(destroy).toHaveBeenCalledWith(firstHeroImage.publicId, {
+        resource_type: "image",
+      });
     });
   });
 

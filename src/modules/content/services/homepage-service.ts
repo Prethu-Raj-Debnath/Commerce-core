@@ -9,14 +9,21 @@ import {
   listCollectionsAdmin,
   listPublishedCollections,
 } from "@/modules/catalog/services/collection-service";
+import { deleteFromCloudinary } from "@/modules/catalog/services/image-service";
 import {
   listStorefrontProducts,
   type StorefrontProductCard,
 } from "@/modules/catalog/services/storefront-service";
 import {
+  isValidHeroImageUrl,
   updateHomepageSchema,
   type UpdateHomepageInput,
 } from "../validation";
+
+export type HeroImage = {
+  publicId: string;
+  url: string;
+};
 
 export type FeaturedCollectionAdmin = {
   id: string;
@@ -31,6 +38,7 @@ export type HomepageHeroAdmin = {
   subheading: string | null;
   ctaLabel: string | null;
   ctaHref: string | null;
+  heroImage: HeroImage | null;
   updatedAt: Date | null;
 };
 
@@ -40,6 +48,7 @@ export type HomepageContentAdmin = {
   subheading: string | null;
   ctaLabel: string | null;
   ctaHref: string | null;
+  heroImage: HeroImage | null;
   updatedAt: Date | null;
   featuredCollections: FeaturedCollectionAdmin[];
 };
@@ -58,9 +67,17 @@ export type HomepageStorefrontData = {
     subheading: string | null;
     ctaLabel: string | null;
     ctaHref: string | null;
+    heroImage: HeroImage | null;
   };
   featuredCollections: StorefrontFeaturedCollection[];
 };
+
+function toHeroImage(
+  publicId: string | null,
+  url: string | null,
+): HeroImage | null {
+  return publicId && url ? { publicId, url } : null;
+}
 
 /**
  * Returns admin homepage content: the saved row, or defaults taken from
@@ -79,6 +96,10 @@ export async function getHomepageContentAdmin(): Promise<HomepageContentAdmin> {
         subheading: contentRow.hero_subheading,
         ctaLabel: contentRow.cta_label,
         ctaHref: contentRow.cta_href,
+        heroImage: toHeroImage(
+          contentRow.hero_image_public_id,
+          contentRow.hero_image_url,
+        ),
         updatedAt: contentRow.updated_at,
       }
     : {
@@ -86,6 +107,7 @@ export async function getHomepageContentAdmin(): Promise<HomepageContentAdmin> {
         subheading: siteConfig.description,
         ctaLabel: null,
         ctaHref: null,
+        heroImage: null,
         updatedAt: null,
       };
 
@@ -117,6 +139,7 @@ export async function getHomepageContentAdmin(): Promise<HomepageContentAdmin> {
     subheading: hero.subheading,
     ctaLabel: hero.ctaLabel,
     ctaHref: hero.ctaHref,
+    heroImage: hero.heroImage,
     updatedAt: hero.updatedAt,
     featuredCollections,
   };
@@ -127,9 +150,22 @@ export async function getHomepageContentAdmin(): Promise<HomepageContentAdmin> {
  * replace the featured list.
  *
  * Validates against duplicate collection IDs, unknown collection IDs, and >4 collections.
+ *
+ * Hero image semantics: `undefined` leaves the current image untouched, `null`
+ * removes it, and an object sets it. A removed or replaced asset is deleted
+ * from Cloudinary only after the database write succeeds.
  */
 export async function updateHomepageContent(input: UpdateHomepageInput) {
   const data = updateHomepageSchema.parse(input);
+
+  if (
+    data.heroImage &&
+    !isValidHeroImageUrl(data.heroImage.url, process.env.CLOUDINARY_CLOUD_NAME)
+  ) {
+    throw new BadRequestError(
+      "Hero image must be an https image on this Cloudinary account.",
+    );
+  }
 
   // Validate collection IDs against Catalog service
   if (data.collectionIds.length > 0) {
@@ -145,8 +181,27 @@ export async function updateHomepageContent(input: UpdateHomepageInput) {
     }
   }
 
-  return await db.transaction(async (tx) => {
-    const [contentRow] = await tx
+  const [existingRow] = await db
+    .select({ publicId: homepageContent.hero_image_public_id })
+    .from(homepageContent)
+    .where(eq(homepageContent.id, 1))
+    .limit(1);
+  const previousHeroPublicId = existingRow?.publicId ?? null;
+
+  // `undefined` means leave unchanged, so only spread when the caller supplied
+  // a value. Insert defaults both columns to NULL when omitted.
+  const heroImageColumns =
+    data.heroImage === undefined
+      ? undefined
+      : data.heroImage === null
+        ? { hero_image_public_id: null, hero_image_url: null }
+        : {
+            hero_image_public_id: data.heroImage.publicId,
+            hero_image_url: data.heroImage.url,
+          };
+
+  const contentRow = await db.transaction(async (tx) => {
+    const [row] = await tx
       .insert(homepageContent)
       .values({
         id: 1,
@@ -154,6 +209,7 @@ export async function updateHomepageContent(input: UpdateHomepageInput) {
         hero_subheading: data.subheading ?? null,
         cta_label: data.ctaLabel ?? null,
         cta_href: data.ctaHref ?? null,
+        ...(heroImageColumns ?? {}),
         updated_at: new Date(),
       })
       .onConflictDoUpdate({
@@ -163,6 +219,7 @@ export async function updateHomepageContent(input: UpdateHomepageInput) {
           hero_subheading: data.subheading ?? null,
           cta_label: data.ctaLabel ?? null,
           cta_href: data.ctaHref ?? null,
+          ...(heroImageColumns ?? {}),
           updated_at: new Date(),
         },
       })
@@ -179,8 +236,19 @@ export async function updateHomepageContent(input: UpdateHomepageInput) {
       );
     }
 
-    return contentRow;
+    return row;
   });
+
+  const removedOrReplaced =
+    data.heroImage !== undefined &&
+    (data.heroImage === null ||
+      data.heroImage.publicId !== previousHeroPublicId);
+
+  if (previousHeroPublicId && removedOrReplaced) {
+    await deleteFromCloudinary(previousHeroPublicId).catch(() => undefined);
+  }
+
+  return contentRow;
 }
 
 /**
@@ -202,6 +270,10 @@ export async function getHomepageForStorefront(): Promise<HomepageStorefrontData
     subheading: contentRow ? contentRow.hero_subheading : siteConfig.description,
     ctaLabel: contentRow?.cta_label ?? null,
     ctaHref: contentRow?.cta_href ?? null,
+    heroImage: toHeroImage(
+      contentRow?.hero_image_public_id ?? null,
+      contentRow?.hero_image_url ?? null,
+    ),
   };
 
   const featuredRows = await db

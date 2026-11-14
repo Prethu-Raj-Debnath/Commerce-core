@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   isValidCtaHref,
@@ -346,5 +346,94 @@ describe("updateHomepageSchema", () => {
       hero_heading: "Preprocessed Heading",
     });
     expect(snakeRes.success).toBe(false);
+  });
+});
+
+describe("updateHomepageSchema heroImage", () => {
+  const cloudName = "test-cloud";
+  const originalCloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  const validHeroImage = {
+    publicId: "commerce-core/homepage/hero-banner",
+    url: `https://res.cloudinary.com/${cloudName}/image/upload/v1/hero-banner.jpg`,
+  };
+
+  beforeEach(() => {
+    process.env.CLOUDINARY_CLOUD_NAME = cloudName;
+  });
+
+  afterEach(() => {
+    if (originalCloudName === undefined) {
+      delete process.env.CLOUDINARY_CLOUD_NAME;
+    } else {
+      process.env.CLOUDINARY_CLOUD_NAME = originalCloudName;
+    }
+  });
+
+  it("accepts a valid Cloudinary hero image", () => {
+    const res = updateHomepageSchema.safeParse({
+      heading: "Hero",
+      heroImage: validHeroImage,
+    });
+
+    expect(res.success).toBe(true);
+    if (res.success) {
+      expect(res.data.heroImage).toEqual(validHeroImage);
+    }
+  });
+
+  it("accepts null and omitted hero images", () => {
+    expect(
+      updateHomepageSchema.safeParse({ heading: "Hero", heroImage: null })
+        .success,
+    ).toBe(true);
+    expect(
+      updateHomepageSchema.safeParse({ heading: "Hero" }).success,
+    ).toBe(true);
+  });
+
+  it("rejects images hosted outside Cloudinary", () => {
+    expect(
+      updateHomepageSchema.safeParse({
+        heading: "Hero",
+        heroImage: {
+          publicId: validHeroImage.publicId,
+          url: "https://images.example.com/hero.jpg",
+        },
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateHomepageSchema.safeParse({
+        heading: "Hero",
+        heroImage: {
+          publicId: validHeroImage.publicId,
+          url: `http://res.cloudinary.com/${cloudName}/image/upload/hero.jpg`,
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a URL for another Cloudinary account", () => {
+    expect(
+      updateHomepageSchema.safeParse({
+        heading: "Hero",
+        heroImage: {
+          publicId: validHeroImage.publicId,
+          url: "https://res.cloudinary.com/other-cloud/image/upload/hero.jpg",
+        },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a public ID outside the homepage folder", () => {
+    expect(
+      updateHomepageSchema.safeParse({
+        heading: "Hero",
+        heroImage: {
+          publicId: "commerce-core/products/123/hero",
+          url: validHeroImage.url,
+        },
+      }).success,
+    ).toBe(false);
   });
 });

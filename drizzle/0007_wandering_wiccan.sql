@@ -1,0 +1,3 @@
+ALTER TABLE "homepage_content" ADD COLUMN "hero_image_public_id" text;--> statement-breakpoint
+ALTER TABLE "homepage_content" ADD COLUMN "hero_image_url" text;--> statement-breakpoint
+ALTER TABLE "homepage_content" ADD CONSTRAINT "homepage_content_hero_image_pair" CHECK (("homepage_content"."hero_image_public_id" IS NULL AND "homepage_content"."hero_image_url" IS NULL) OR ("homepage_content"."hero_image_public_id" IS NOT NULL AND "homepage_content"."hero_image_url" IS NOT NULL));
