@@ -47,7 +47,7 @@ export function AccountMenu({ name, email, isAdmin }: AccountMenuProps) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={8} className="z-50">
-          <Menu.Popup className="z-50 min-w-56 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg">
+          <Menu.Popup className="z-50 min-w-56 rounded-xl border bg-popover p-1.5 text-popover-foreground shadow-lg outline-none">
             <div className="px-3 py-2">
               {name ? (
                 <p className="truncate font-medium">{name}</p>
