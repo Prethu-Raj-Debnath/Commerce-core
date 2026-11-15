@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
-import { AdminNav } from "@/components/admin/admin-nav";
+import { AdminSidebar } from "@/components/admin/admin-sidebar";
 import { authorizeAdminPage } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
@@ -27,10 +27,12 @@ export default async function AdminLayout({
   }
 
   return (
-    <div className="flex min-h-svh flex-col bg-muted/20">
-      <AdminNav session={auth.session} />
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
-        {children}
+    <div className="min-h-svh lg:flex bg-muted/20">
+      <AdminSidebar
+        displayName={auth.session.user.name || auth.session.user.email}
+      />
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto w-full max-w-6xl">{children}</div>
       </main>
     </div>
   );
