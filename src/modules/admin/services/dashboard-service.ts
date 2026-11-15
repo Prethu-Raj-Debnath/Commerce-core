@@ -24,6 +24,12 @@ export type SalesWindowMetrics = {
   averageOrderValue: number | null;
 };
 
+export type RevenueSeriesPoint = {
+  daysAgo: number;
+  revenue: number;
+  orderCount: number;
+};
+
 export type AdminDashboardMetrics = {
   totalPaidRevenue: number;
   totalOrderCount: number;
@@ -39,6 +45,7 @@ export type AdminDashboardMetrics = {
     last30Days: SalesWindowMetrics;
     allTime: SalesWindowMetrics;
   };
+  revenueSeries: RevenueSeriesPoint[];
   customers: {
     total: number;
     newLast7Days: number;
@@ -97,9 +104,12 @@ function toSalesWindow(
  * expressed as FILTER clauses rather than separate queries. Low-stock
  * inventory and recent orders remain separate read queries.
  *
- * `now` is injectable so tests can pin the rolling windows. It is only used
- * for the customer and sales windows; no calendar bucketing or timezone logic
- * is involved (DEC-048).
+ * The 14-day revenue series is one additional aggregate query using rolling
+ * 24-hour buckets counted back from `now` (daysAgo 0 = the last 24 hours).
+ * Missing buckets are filled with zeros in TypeScript. No calendar bucketing
+ * or timezone logic is involved (DEC-048).
+ *
+ * `now` is injectable so tests can pin the rolling windows and revenue series.
  */
 export async function getAdminDashboardMetrics(
   executor: DbExecutor = db,
@@ -107,6 +117,7 @@ export async function getAdminDashboardMetrics(
 ): Promise<AdminDashboardMetrics> {
   const sevenDaysAgo = new Date(now.getTime() - 7 * DAY_MS);
   const thirtyDaysAgo = new Date(now.getTime() - 30 * DAY_MS);
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * DAY_MS);
 
   const [orderStats] = await executor
     .select({
@@ -125,6 +136,48 @@ export async function getAdminDashboardMetrics(
       ordersAllTime: sql<number>`count(*) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} is not null)::int`,
     })
     .from(orders);
+
+  // Rolling 24-hour buckets counted back from `now`: daysAgo 0 is the last 24
+  // hours and daysAgo 13 the oldest retained bucket. Deliberately no calendar
+  // or timezone logic (DEC-048).
+  const revenueBucket = sql<number>`floor(extract(epoch from (${now} - ${orders.paid_at})) / 86400)::int`;
+
+  const revenueRows = await executor
+    .select({
+      daysAgo: revenueBucket,
+      revenue: sql<number>`coalesce(sum(${orders.total}), 0)::int`,
+      orderCount: sql<number>`count(*)::int`,
+    })
+    .from(orders)
+    .where(
+      and(
+        sql`${orders.status} in ('paid', 'shipped', 'delivered')`,
+        sql`${orders.paid_at} is not null`,
+        sql`${orders.paid_at} >= ${fourteenDaysAgo}`,
+        sql`${orders.paid_at} <= ${now}`,
+      ),
+    )
+    .groupBy(sql`1`);
+
+  const revenueByDaysAgo = new Map(
+    revenueRows.map((row) => [row.daysAgo, row]),
+  );
+
+  // Fill missing buckets so the series is always exactly 14 points, oldest
+  // first. Both arrays are ordered so the UI can render left to right.
+  const revenueSeries: RevenueSeriesPoint[] = Array.from(
+    { length: 14 },
+    (_, index) => {
+      const daysAgo = 13 - index;
+      const row = revenueByDaysAgo.get(daysAgo);
+
+      return {
+        daysAgo,
+        revenue: row?.revenue ?? 0,
+        orderCount: row?.orderCount ?? 0,
+      };
+    },
+  );
 
   const [customerStats] = await executor
     .select({
@@ -214,6 +267,7 @@ export async function getAdminDashboardMetrics(
         orderStats?.ordersAllTime ?? 0,
       ),
     },
+    revenueSeries,
     customers: {
       total: customerStats?.total ?? 0,
       newLast7Days: customerStats?.newLast7Days ?? 0,

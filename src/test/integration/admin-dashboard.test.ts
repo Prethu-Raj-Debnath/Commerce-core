@@ -415,6 +415,102 @@ describe("getAdminDashboardMetrics — sales windows", () => {
   });
 });
 
+describe("getAdminDashboardMetrics — 14-day revenue series", () => {
+  it("returns 14 zero-filled points ordered oldest to newest for an empty store", async () => {
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    expect(metrics.revenueSeries).toHaveLength(14);
+    expect(metrics.revenueSeries.map((point) => point.daysAgo)).toEqual([
+      13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0,
+    ]);
+    expect(
+      metrics.revenueSeries.every(
+        (point) => point.revenue === 0 && point.orderCount === 0,
+      ),
+    ).toBe(true);
+  });
+
+  it("uses rolling 24-hour buckets and omits orders older than the window", async () => {
+    await insertOrder({
+      status: "paid",
+      subtotal: 1000,
+      paidAt: new Date(NOW.getTime() - 60 * 60 * 1000),
+    });
+    await insertOrder({
+      status: "shipped",
+      subtotal: 2000,
+      paidAt: new Date(NOW.getTime() - 25 * 60 * 60 * 1000),
+    });
+    await insertOrder({
+      status: "delivered",
+      subtotal: 3000,
+      paidAt: new Date(NOW.getTime() - 15 * DAY_MS),
+    });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+    const byDaysAgo = new Map(
+      metrics.revenueSeries.map((point) => [point.daysAgo, point]),
+    );
+
+    expect(byDaysAgo.get(0)).toEqual({
+      daysAgo: 0,
+      revenue: 1000,
+      orderCount: 1,
+    });
+    expect(byDaysAgo.get(1)).toEqual({
+      daysAgo: 1,
+      revenue: 2000,
+      orderCount: 1,
+    });
+    expect(
+      metrics.revenueSeries.some((point) => point.revenue === 3000),
+    ).toBe(false);
+  });
+
+  it("excludes pending and cancelled orders", async () => {
+    const insideWindow = new Date(NOW.getTime() - 60 * 60 * 1000);
+    await insertOrder({ status: "pending", total: 500, paidAt: insideWindow });
+    await insertOrder({ status: "cancelled", total: 700, paidAt: insideWindow });
+    await insertOrder({ status: "paid", total: 900, paidAt: insideWindow });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+
+    expect(metrics.revenueSeries[13]).toEqual({
+      daysAgo: 0,
+      revenue: 900,
+      orderCount: 1,
+    });
+    expect(
+      metrics.revenueSeries.reduce((sum, point) => sum + point.revenue, 0),
+    ).toBe(900);
+    expect(
+      metrics.revenueSeries.reduce((sum, point) => sum + point.orderCount, 0),
+    ).toBe(1);
+  });
+
+  it("matches last-30-day revenue minus orders older than 14 days", async () => {
+    await insertOrder({
+      status: "paid",
+      subtotal: 1000,
+      paidAt: new Date(NOW.getTime() - 2 * DAY_MS),
+    });
+    await insertOrder({
+      status: "paid",
+      subtotal: 2000,
+      paidAt: new Date(NOW.getTime() - 20 * DAY_MS),
+    });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+    const seriesRevenue = metrics.revenueSeries.reduce(
+      (sum, point) => sum + point.revenue,
+      0,
+    );
+
+    expect(metrics.sales.last30Days.revenue).toBe(3000);
+    expect(seriesRevenue).toBe(metrics.sales.last30Days.revenue - 2000);
+  });
+});
+
 describe("getAdminDashboardMetrics — customers", () => {
   it("counts non-admin customers and applies the same rolling windows", async () => {
     await db.insert(users).values([
