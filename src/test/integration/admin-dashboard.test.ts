@@ -636,30 +636,35 @@ describe("AdminDashboardPage — admin rendering", () => {
 
     const html = renderToStaticMarkup(await AdminDashboardPage());
 
-    expect(html).toContain("Admin Dashboard");
-    expect(html).toContain("Total Paid Revenue");
+    expect(html).toContain("Dashboard");
+    expect(html).toContain("Revenue · 30 days");
     expect(html).toContain(formatPrice(12500 + 2500));
-    expect(html).toContain("Total Orders");
-    expect(html).toContain("Pending Orders");
-    expect(html).toContain("Paid / Awaiting Shipment");
+    expect(html).toContain("All time");
+    expect(html).toContain("Paid orders · 30 days");
+    expect(html).toContain("Average order · 30 days");
+    expect(html).toContain("Orders to ship");
+    expect(html).toContain("Paid, awaiting shipment");
+
+    expect(html).toContain("Revenue · last 14 days");
+    expect(html).toContain("Each bar is a rolling 24-hour period.");
+    expect(html).toContain("Orders by status");
+    expect(html).toContain("Pending");
     expect(html).toContain("Shipped");
     expect(html).toContain("Delivered");
+    expect(html).toContain("Cancelled");
+    expect(html).toContain("All orders");
+    expect(html).toContain("Includes pending and cancelled orders.");
 
-    expect(html).toContain("Sales");
-    expect(html).toContain("Last 7 days");
-    expect(html).toContain("Last 30 days");
-    expect(html).toContain("All time");
-    expect(html).toContain("Revenue (incl. shipping)");
-    expect(html).toContain("Average Order Value");
-    expect(html).toContain("Total Customers");
-    expect(html).toContain("New Customers (7 days)");
-    expect(html).toContain("New Customers (30 days)");
-    expect(html).toContain("Total Products");
-    expect(html).toContain("Published Products");
-    expect(html).toContain("Draft Products");
-    expect(html).toContain("Disabled Products");
+    expect(html).toContain("Customers");
+    expect(html).toContain("New in 7 days");
+    expect(html).toContain("New in 30 days");
+    expect(html).toContain("Catalog");
+    expect(html).toContain("Total products");
+    expect(html).toContain("Published");
+    expect(html).toContain("Draft");
+    expect(html).toContain("Disabled");
 
-    expect(html).toContain("Low-Stock Inventory");
+    expect(html).toContain("Low-stock inventory");
     expect(html).toContain("LOW-SKU-1");
     expect(html).toContain("Low Stock Widget");
     expect(html).not.toContain("Healthy Widget");
