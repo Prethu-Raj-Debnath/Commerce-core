@@ -916,7 +916,7 @@ describe("Admin order detail page", () => {
 
     const html = await renderOrderDetail(order.orderNumber);
 
-    expect(html).toContain(`#ORD-${order.orderNumber}`);
+    expect(html).toContain(`ORD-${order.orderNumber}`);
     expect(html).toContain("detail-page@example.com");
     expect(html).toContain("Admin Buyer");
     expect(html).toContain("1 Admin Order Street");

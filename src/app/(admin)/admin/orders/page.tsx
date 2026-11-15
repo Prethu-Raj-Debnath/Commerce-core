@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
+import { PageHeader } from "@/components/admin/page-header";
+import { OrderStatusBadge } from "@/components/admin/status-badge";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import { siteConfig } from "@/lib/config/site";
 import { formatPrice } from "@/lib/utils";
@@ -23,21 +25,9 @@ const placedFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
 });
 
-const STATUS_LABELS: Record<AdminOrderStatus, string> = {
-  pending: "Pending",
-  paid: "Paid",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
-
-const STATUS_STYLES: Record<AdminOrderStatus, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  paid: "bg-emerald-100 text-emerald-800",
-  shipped: "bg-sky-100 text-sky-800",
-  delivered: "bg-green-100 text-green-800",
-  cancelled: "bg-rose-100 text-rose-800",
-};
+function formatStatusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1);
+}
 
 type OrdersPageProps = {
   searchParams: Promise<{ status?: string | string[] }>;
@@ -74,14 +64,10 @@ export default async function AdminOrdersPage({
 
   return (
     <div className="space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Orders
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Purchases and payment attempts, newest first.
-        </p>
-      </header>
+      <PageHeader
+        title="Orders"
+        description="Purchases and payment attempts, newest first."
+      />
 
       <nav aria-label="Filter orders by status">
         <ul className="flex flex-wrap gap-2 text-sm">
@@ -109,7 +95,7 @@ export default async function AdminOrdersPage({
                     : "border bg-card text-muted-foreground hover:text-foreground"
                 }`}
               >
-                {STATUS_LABELS[value]}
+                {formatStatusLabel(value)}
               </Link>
             </li>
           ))}
@@ -150,14 +136,14 @@ export default async function AdminOrdersPage({
                       href={`/admin/orders/${order.orderNumber}`}
                       className="underline-offset-4 hover:underline"
                     >
-                      #ORD-{order.orderNumber}
+                      ORD-{order.orderNumber}
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {order.email}
                   </td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={order.status} />
+                    <OrderStatusBadge status={order.status} />
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-foreground">
                     {formatPrice(order.total)}
@@ -172,20 +158,5 @@ export default async function AdminOrdersPage({
         </div>
       )}
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const known = isAdminOrderStatus(status);
-  const styles = known
-    ? STATUS_STYLES[status]
-    : "bg-muted text-muted-foreground";
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${styles}`}
-    >
-      {known ? STATUS_LABELS[status] : status}
-    </span>
   );
 }

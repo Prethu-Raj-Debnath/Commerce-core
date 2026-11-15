@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
+import { PageHeader } from "@/components/admin/page-header";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { buttonVariants } from "@/components/ui/button";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import { formatPrice } from "@/lib/utils";
 import * as productService from "@/modules/catalog/services/product-service";
@@ -21,22 +24,15 @@ export default async function AdminProductsPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Products
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Create and maintain your catalog products.
-          </p>
-        </div>
-        <Link
-          href="/admin/products/new"
-          className="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
-        >
-          New Product
-        </Link>
-      </header>
+      <PageHeader
+        title="Products"
+        description="Create and maintain your catalog products."
+        actions={
+          <Link href="/admin/products/new" className={buttonVariants()}>
+            New Product
+          </Link>
+        }
+      />
 
       <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
         <table className="w-full text-left text-sm">
@@ -68,15 +64,13 @@ export default async function AdminProductsPage() {
                     {product.slug}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                        product.status === "published"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-muted text-muted-foreground"
-                      }`}
+                    <StatusBadge
+                      tone={
+                        product.status === "published" ? "success" : "neutral"
+                      }
                     >
                       {product.status === "published" ? "Published" : "Draft"}
-                    </span>
+                    </StatusBadge>
                     {product.is_disabled && (
                       <span className="ml-2 text-xs text-destructive">Disabled</span>
                     )}

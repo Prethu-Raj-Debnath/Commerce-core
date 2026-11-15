@@ -4,15 +4,14 @@ import { notFound } from "next/navigation";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
 import { OrderStatusActions } from "@/components/admin/order-status-actions";
+import { OrderStatusBadge } from "@/components/admin/status-badge";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
 import { formatPrice } from "@/lib/utils";
 import {
   getAdminOrderDetail,
-  isAdminOrderStatus,
   type AdminOrderDetail,
-  type AdminOrderStatus,
 } from "@/modules/admin/services/order-admin-service";
 
 export const metadata: Metadata = {
@@ -26,22 +25,6 @@ const dateFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
 });
 
-const STATUS_LABELS: Record<AdminOrderStatus, string> = {
-  pending: "Pending",
-  paid: "Paid",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
-
-const STATUS_STYLES: Record<AdminOrderStatus, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  paid: "bg-emerald-100 text-emerald-800",
-  shipped: "bg-sky-100 text-sky-800",
-  delivered: "bg-green-100 text-green-800",
-  cancelled: "bg-rose-100 text-rose-800",
-};
-
 const PAYMENT_STATUS_LABELS: Record<string, string> = {
   pending: "Pending",
   succeeded: "Succeeded",
@@ -52,21 +35,6 @@ const PAYMENT_STATUS_LABELS: Record<string, string> = {
 function parseOrderNumber(value: string): number | null {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const known = isAdminOrderStatus(status);
-  const styles = known
-    ? STATUS_STYLES[status]
-    : "bg-muted text-muted-foreground";
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${styles}`}
-    >
-      {known ? STATUS_LABELS[status] : status}
-    </span>
-  );
 }
 
 function ShippingAddress({ order }: { order: AdminOrderDetail }) {
@@ -271,9 +239,9 @@ export default async function AdminOrderDetailPage({
       <header className="space-y-2">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            #ORD-{order.orderNumber}
+            ORD-{order.orderNumber}
           </h1>
-          <StatusBadge status={order.status} />
+          <OrderStatusBadge status={order.status} />
         </div>
         <p className="text-sm text-muted-foreground">
           Placed {dateFormatter.format(order.createdAt)} by {order.email}

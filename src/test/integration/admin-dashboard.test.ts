@@ -570,7 +570,7 @@ describe("AdminDashboardPage — admin rendering", () => {
     expect(html).not.toContain("All stock levels are healthy.");
 
     expect(html).toContain("Recent Orders");
-    expect(html).toContain(`#ORD-${paid.orderNumber}`);
+    expect(html).toContain(`ORD-${paid.orderNumber}`);
     expect(html).toContain("buyer-paid@example.com");
     expect(html).toContain(formatPrice(12500));
     expect(html).toContain('href="/admin/orders"');

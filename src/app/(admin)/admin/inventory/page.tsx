@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
 import { InventoryRowActions } from "@/components/admin/inventory-row-actions";
+import { PageHeader } from "@/components/admin/page-header";
+import { StatusBadge } from "@/components/admin/status-badge";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import { db } from "@/lib/db/client";
 import { listAdminInventory } from "@/modules/admin/services/inventory-admin-service";
@@ -49,14 +51,10 @@ export default async function AdminInventoryPage({
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Inventory
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Review stock levels and adjust inventory for each variant.
-        </p>
-      </header>
+      <PageHeader
+        title="Inventory"
+        description="Review stock levels and adjust inventory for each variant."
+      />
 
       <form method="get" className="flex flex-wrap items-center gap-3">
         <label className="sr-only" htmlFor="inventory-search">
@@ -109,29 +107,27 @@ export default async function AdminInventoryPage({
                   >
                     {item.productName}
                   </Link>
-                  <span
-                    className={`ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                      item.productStatus === "published"
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-muted text-muted-foreground"
-                    }`}
-                  >
-                    {item.productStatus === "published" ? "Published" : "Draft"}
+                  <span className="ml-2">
+                    <StatusBadge
+                      tone={
+                        item.productStatus === "published"
+                          ? "success"
+                          : "neutral"
+                      }
+                    >
+                      {item.productStatus === "published"
+                        ? "Published"
+                        : "Draft"}
+                    </StatusBadge>
                   </span>
                 </td>
                 <td className="px-4 py-3 text-muted-foreground">
                   {item.optionLabel ?? "Default"}
                 </td>
                 <td className="px-4 py-3">
-                  <span
-                    className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                      item.isLowStock
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-emerald-100 text-emerald-800"
-                    }`}
-                  >
+                  <StatusBadge tone={item.isLowStock ? "warning" : "success"}>
                     {item.isLowStock ? "Low Stock" : "In Stock"}
-                  </span>
+                  </StatusBadge>
                 </td>
                 <td className="px-4 py-3 text-right tabular-nums text-foreground">
                   {item.quantity} / {item.lowStockThreshold}

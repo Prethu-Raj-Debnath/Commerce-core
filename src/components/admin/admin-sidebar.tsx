@@ -127,6 +127,12 @@ export function AdminSidebar({ displayName }: { displayName: string }) {
   const pathname = usePathname();
   const closeDialog = () => dialogRef.current?.close();
 
+  function handleDialogClick(event: React.MouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget) {
+      closeDialog();
+    }
+  }
+
   return (
     <>
       <aside className="sticky top-0 hidden h-svh w-60 flex-col border-r bg-background lg:flex">
@@ -163,6 +169,7 @@ export function AdminSidebar({ displayName }: { displayName: string }) {
         ref={dialogRef}
         aria-label="Admin menu"
         className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] border-r bg-background p-0 backdrop:bg-black/40"
+        onClick={handleDialogClick}
       >
         <div className="flex h-full flex-col">
           <div className="flex items-center justify-between border-b px-4 py-3">

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState } from "react";
 
+import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -328,7 +329,7 @@ export function HomepageForm({
       {successMessage && (
         <div
           role="status"
-          className="rounded-md border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-700"
+          className="rounded-md border border-success-soft-foreground/30 bg-success-soft p-4 text-sm text-success-soft-foreground"
         >
           {successMessage}
         </div>
@@ -616,15 +617,11 @@ export function HomepageForm({
                         </div>
                       </td>
                       <td className="px-4 py-2">
-                        <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                            col.isPublished
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-muted text-muted-foreground"
-                          }`}
+                        <StatusBadge
+                          tone={col.isPublished ? "success" : "neutral"}
                         >
                           {col.isPublished ? "Published" : "Not published"}
-                        </span>
+                        </StatusBadge>
                       </td>
                       <td className="px-4 py-2 text-center">
                         <div className="inline-flex gap-1">

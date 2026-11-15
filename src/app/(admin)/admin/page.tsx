@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
+import { OrderStatusBadge } from "@/components/admin/status-badge";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import { siteConfig } from "@/lib/config/site";
 import { formatPrice } from "@/lib/utils";
@@ -20,22 +21,6 @@ export const dynamic = "force-dynamic";
 const placedFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
 });
-
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  paid: "Paid",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
-};
-
-const STATUS_STYLES: Record<string, string> = {
-  pending: "bg-amber-100 text-amber-800",
-  paid: "bg-emerald-100 text-emerald-800",
-  shipped: "bg-sky-100 text-sky-800",
-  delivered: "bg-green-100 text-green-800",
-  cancelled: "bg-rose-100 text-rose-800",
-};
 
 type MetricCardValue = {
   label: string;
@@ -81,18 +66,6 @@ function MetricGroup({
 
 function formatAverageOrderValue(value: number | null): string {
   return value === null ? "—" : formatPrice(value);
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const styles = STATUS_STYLES[status] ?? "bg-muted text-muted-foreground";
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${styles}`}
-    >
-      {STATUS_LABELS[status] ?? status}
-    </span>
-  );
 }
 
 function LowStockSection({
@@ -233,14 +206,14 @@ function RecentOrdersSection({
                       href={`/admin/orders/${order.orderNumber}`}
                       className="underline-offset-4 hover:underline"
                     >
-                      #ORD-{order.orderNumber}
+                      ORD-{order.orderNumber}
                     </Link>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {order.email}
                   </td>
                   <td className="px-4 py-3">
-                    <StatusBadge status={order.status} />
+                    <OrderStatusBadge status={order.status} />
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-foreground">
                     {formatPrice(order.total)}

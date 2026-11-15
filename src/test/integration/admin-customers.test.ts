@@ -507,8 +507,8 @@ describe("Admin customer detail page", () => {
     expect(html).toContain(formatPrice(12000));
     expect(html).toContain("Completed Orders");
 
-    expect(html).toContain(`#ORD-${paid.orderNumber}`);
-    expect(html).toContain(`#ORD-${pending.orderNumber}`);
+    expect(html).toContain(`ORD-${paid.orderNumber}`);
+    expect(html).toContain(`ORD-${pending.orderNumber}`);
     expect(html).toContain("Paid");
     expect(html).toContain("Pending");
     expect(html).toContain("3 items");

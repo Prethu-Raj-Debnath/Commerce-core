@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
+import { PageHeader } from "@/components/admin/page-header";
 import { ProductForm } from "@/components/admin/product-form";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import * as categoryService from "@/modules/catalog/services/category-service";
@@ -21,20 +21,12 @@ export default async function NewAdminProductPage() {
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <Link
-          href="/admin/products"
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          ← Back to products
-        </Link>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          New Product
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Create a draft, then add media and product options from its detail page.
-        </p>
-      </header>
+      <PageHeader
+        backHref="/admin/products"
+        backLabel="Back to products"
+        title="New Product"
+        description="Create a draft, then add media and product options from its detail page."
+      />
       <ProductForm
         categories={categories.map((category) => ({
           id: category.id,

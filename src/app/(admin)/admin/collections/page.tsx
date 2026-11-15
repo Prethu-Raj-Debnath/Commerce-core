@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
+import { StatusBadge } from "@/components/admin/status-badge";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import * as collectionService from "@/modules/catalog/services/collection-service";
 
@@ -77,15 +78,9 @@ export default async function AdminCollectionsPage() {
                     {col.slug}
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${
-                        col.is_published
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
+                    <StatusBadge tone={col.is_published ? "success" : "neutral"}>
                       {col.is_published ? "Published" : "Draft"}
-                    </span>
+                    </StatusBadge>
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-foreground">
                     {col.productCount}
