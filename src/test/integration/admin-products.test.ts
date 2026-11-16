@@ -80,7 +80,7 @@ async function makeProduct() {
 describe("admin product pages", () => {
   it("redirects unauthenticated visitors before any product query", async () => {
     await expectRedirect(
-      AdminProductsPage(),
+      AdminProductsPage({ searchParams: Promise.resolve({}) }),
       "/sign-in?callbackUrl=%2Fadmin%2Fproducts",
     );
     await expectRedirect(
@@ -99,7 +99,7 @@ describe("admin product pages", () => {
     const { product } = await makeProduct();
     getSession.mockResolvedValue(customerSession());
 
-    const listHtml = renderToStaticMarkup(await AdminProductsPage());
+    const listHtml = renderToStaticMarkup(await AdminProductsPage({ searchParams: Promise.resolve({}) }));
     const newHtml = renderToStaticMarkup(await NewAdminProductPage());
     const detailHtml = renderToStaticMarkup(
       await AdminProductDetailPage({
@@ -118,7 +118,7 @@ describe("admin product pages", () => {
     const { category, product } = await makeProduct();
     getSession.mockResolvedValue(adminSession());
 
-    const listHtml = renderToStaticMarkup(await AdminProductsPage());
+    const listHtml = renderToStaticMarkup(await AdminProductsPage({ searchParams: Promise.resolve({}) }));
     const newHtml = renderToStaticMarkup(await NewAdminProductPage());
     const detailHtml = renderToStaticMarkup(
       await AdminProductDetailPage({
