@@ -136,13 +136,14 @@ describe("admin product pages", () => {
     expect(newHtml).toContain("Create Draft Product");
     expect(newHtml).toContain("Default Variant (optional)");
 
-    expect(detailHtml).toContain("Edit Product");
+    expect(detailHtml).toContain("Edit details, images, options and variants.");
     expect(detailHtml).toContain(product.name);
     expect(detailHtml).toContain("Save Product");
     expect(detailHtml).toContain("Publish Product");
-    expect(detailHtml).toContain("Delete Product");
-    expect(detailHtml).toContain("Product Images");
-    expect(detailHtml).toContain("Add Option");
-    expect(detailHtml).toContain("Add Variant");
+    expect(detailHtml).toContain("Delete product");
+    expect(detailHtml).toContain("Images");
+    expect(detailHtml).toContain("No images yet. Add at least one so the product looks right in the storefront.");
+    expect(detailHtml).toContain("Add option");
+    expect(detailHtml).toContain("Add variant");
   });
 });

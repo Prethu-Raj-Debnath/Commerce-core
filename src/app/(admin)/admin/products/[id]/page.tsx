@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
+import { PageHeader } from "@/components/admin/page-header";
 import { ProductForm } from "@/components/admin/product-form";
+import { StatusBadge } from "@/components/admin/status-badge";
 import { NotFoundError } from "@/lib/api/errors";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import * as categoryService from "@/modules/catalog/services/category-service";
@@ -42,20 +43,24 @@ export default async function AdminProductDetailPage({
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <Link
-          href="/admin/products"
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          ← Back to products
-        </Link>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Edit Product
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Manage product details, categories, and publication state.
-        </p>
-      </header>
+      <PageHeader
+        title={product.name}
+        description="Edit details, images, options and variants."
+        backHref="/admin/products"
+        backLabel="Back to products"
+        actions={
+          <div className="flex items-center gap-2">
+            <StatusBadge
+              tone={product.status === "published" ? "success" : "neutral"}
+            >
+              {product.status === "published" ? "Published" : "Draft"}
+            </StatusBadge>
+            {product.is_disabled && (
+              <StatusBadge tone="danger">Disabled</StatusBadge>
+            )}
+          </div>
+        }
+      />
       <ProductForm
         categories={categories.map((category) => ({
           id: category.id,
