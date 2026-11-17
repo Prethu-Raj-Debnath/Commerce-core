@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
 import { CollectionForm } from "@/components/admin/collection-form";
+import { PageHeader } from "@/components/admin/page-header";
+import { StatusBadge } from "@/components/admin/status-badge";
 import { NotFoundError } from "@/lib/api/errors";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import * as collectionService from "@/modules/catalog/services/collection-service";
@@ -40,20 +41,17 @@ export default async function AdminCollectionDetailPage({
 
   return (
     <div className="space-y-8">
-      <header className="space-y-2">
-        <Link
-          href="/admin/collections"
-          className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-        >
-          ← Back to collections
-        </Link>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Edit Collection: {collection.name}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Manage collection metadata and curated products.
-        </p>
-      </header>
+      <PageHeader
+        title={`Edit Collection: ${collection.name}`}
+        description="Manage collection metadata and curated products."
+        backHref="/admin/collections"
+        backLabel="Back to collections"
+        actions={
+          <StatusBadge tone={collection.isPublished ? "success" : "neutral"}>
+            {collection.isPublished ? "Published" : "Draft"}
+          </StatusBadge>
+        }
+      />
       <CollectionForm
         initialCollection={{
           id: collection.id,

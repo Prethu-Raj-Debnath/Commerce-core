@@ -1,10 +1,14 @@
 "use client";
 
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
+import { FormField } from "@/components/admin/form-field";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 
 export type CollectionMember = {
   id: string;
@@ -56,6 +60,7 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
   const [isPending, setIsPending] = useState(false);
   const [metaError, setMetaError] = useState<string | null>(null);
   const [metaSuccess, setMetaSuccess] = useState<string | null>(null);
+  const deleteDialogRef = useRef<HTMLDialogElement>(null);
 
   // Product membership state
   const [members, setMembers] = useState<CollectionMember[]>(
@@ -70,6 +75,16 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<CollectionMember[]>([]);
   const [searchDone, setSearchDone] = useState(false);
+
+  function closeDeleteDialog() {
+    deleteDialogRef.current?.close();
+  }
+
+  function handleDeleteDialogClick(event: React.MouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget) {
+      closeDeleteDialog();
+    }
+  }
 
   async function handleMetaSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -124,10 +139,6 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
 
   async function handleDelete() {
     if (!initialCollection?.id || isPending) return;
-    const confirmed = window.confirm(
-      `Are you sure you want to delete the collection "${initialCollection.name}"? Products in the collection will not be deleted.`,
-    );
-    if (!confirmed) return;
 
     setIsPending(true);
     setMetaError(null);
@@ -254,40 +265,15 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
       {/* Section 1: Details & Metadata */}
       <section className="rounded-lg border bg-card p-6 shadow-sm">
         <form onSubmit={handleMetaSubmit} className="space-y-6">
-          <div className="flex items-center justify-between border-b pb-4">
+          <div className="border-b pb-4">
             <h2 className="text-lg font-medium text-foreground">
               {isEditing ? "Collection Details" : "New Collection"}
             </h2>
-            {isEditing && (
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                onClick={handleDelete}
-                disabled={isPending}
-              >
-                Delete Collection
-              </Button>
-            )}
           </div>
 
-          {metaError && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-              {metaError}
-            </div>
-          )}
-          {metaSuccess && (
-            <div className="rounded-md border border-success-soft-foreground/30 bg-success-soft p-3 text-sm text-success-soft-foreground">
-              {metaSuccess}
-            </div>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-1">
-              <label htmlFor="col-name" className="text-sm font-medium">
-                Name <span className="text-destructive">*</span>
-              </label>
-              <input
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <FormField label="Name" htmlFor="col-name">
+              <Input
                 id="col-name"
                 required
                 value={name}
@@ -305,52 +291,64 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
                   }
                 }}
                 disabled={isPending}
-                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
               />
-            </div>
+            </FormField>
 
-            <div className="space-y-1 sm:col-span-1">
-              <label htmlFor="col-slug" className="text-sm font-medium">
-                Slug <span className="text-destructive">*</span>
-              </label>
-              <input
+            <FormField
+              label="Slug"
+              htmlFor="col-slug"
+              hint="Used in the collection address."
+            >
+              <Input
                 id="col-slug"
                 required
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 disabled={isPending}
-                className="h-9 w-full rounded-md border bg-background px-3 font-mono text-sm"
+                className="font-mono"
               />
-            </div>
+            </FormField>
+          </div>
 
-            <div className="space-y-1 sm:col-span-2">
-              <label htmlFor="col-desc" className="text-sm font-medium">
-                Description
-              </label>
-              <textarea
-                id="col-desc"
-                rows={3}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                disabled={isPending}
-                className="w-full rounded-md border bg-background p-3 text-sm"
-              />
-            </div>
+          <FormField label="Description" htmlFor="col-desc">
+            <Textarea
+              id="col-desc"
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              disabled={isPending}
+            />
+          </FormField>
 
-            <div className="flex items-center gap-2 sm:col-span-2">
-              <input
-                type="checkbox"
-                id="col-published"
-                checked={isPublished}
-                onChange={(e) => setIsPublished(e.target.checked)}
-                disabled={isPending}
-                className="h-4 w-4 rounded border-gray-300"
-              />
+          <div className="flex items-start gap-3">
+            <input
+              type="checkbox"
+              id="col-published"
+              checked={isPublished}
+              onChange={(e) => setIsPublished(e.target.checked)}
+              disabled={isPending}
+              className="mt-1 size-4 rounded border-input accent-primary"
+            />
+            <div className="grid gap-1">
               <label htmlFor="col-published" className="text-sm font-medium">
-                Published (visible on storefront when checked)
+                Published
               </label>
+              <p className="text-sm text-muted-foreground">
+                Published collections are visible in the storefront.
+              </p>
             </div>
           </div>
+
+          {metaError && (
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              {metaError}
+            </div>
+          )}
+          {metaSuccess && (
+            <div className="rounded-md border border-success-soft-foreground/30 bg-success-soft p-3 text-sm text-success-soft-foreground">
+              {metaSuccess}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-2">
             <Button type="submit" disabled={isPending}>
@@ -378,15 +376,9 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <span
-                  className={`text-xs font-medium tabular-nums ${
-                    members.length >= 200
-                      ? "text-destructive font-semibold"
-                      : "text-muted-foreground"
-                  }`}
-                >
+                <StatusBadge tone={members.length >= 200 ? "danger" : "neutral"}>
                   {members.length} / 200 products
-                </span>
+                </StatusBadge>
                 <Button
                   type="button"
                   onClick={handleSaveProducts}
@@ -409,110 +401,161 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
             )}
 
             {/* Current Members List */}
-            <div className="overflow-x-auto rounded-md border">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="w-16 px-3 py-2 text-center">
-                      Order
-                    </th>
-                    <th scope="col" className="px-4 py-2">
-                      Product
-                    </th>
-                    <th scope="col" className="px-4 py-2">
-                      Status
-                    </th>
-                    <th scope="col" className="w-28 px-4 py-2 text-center">
-                      Reorder
-                    </th>
-                    <th scope="col" className="w-24 px-4 py-2 text-right">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {members.length === 0 ? (
-                    <tr>
-                      <td
-                        colSpan={5}
-                        className="px-4 py-8 text-center text-sm text-muted-foreground"
-                      >
-                        No products in this collection yet. Use the search below to add products.
-                      </td>
-                    </tr>
-                  ) : (
-                    members.map((member, index) => (
-                      <tr key={member.id} className="hover:bg-muted/20">
-                        <td className="px-3 py-2 text-center font-mono text-xs text-muted-foreground tabular-nums">
-                          {index + 1}
-                        </td>
-                        <td className="px-4 py-2 font-medium text-foreground">
-                          <div>{member.name}</div>
-                          <div className="font-mono text-xs text-muted-foreground">
-                            {member.slug}
-                          </div>
-                        </td>
-                        <td className="px-4 py-2">
-                          <StatusBadge
-                            tone={
-                              member.status === "published"
-                                ? "success"
-                                : "neutral"
-                            }
-                          >
-                            {member.status === "published"
-                              ? "Published"
-                              : "Draft"}
-                          </StatusBadge>
-                          {member.isDisabled && (
-                            <span className="ml-2 text-xs text-destructive">
-                              Disabled
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-center">
-                          <div className="inline-flex gap-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={index === 0}
-                              onClick={() => moveMember(index, "up")}
-                              aria-label={`Move ${member.name} up`}
-                              className="h-7 w-7 p-0"
-                            >
-                              ↑
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={index === members.length - 1}
-                              onClick={() => moveMember(index, "down")}
-                              aria-label={`Move ${member.name} down`}
-                              className="h-7 w-7 p-0"
-                            >
-                              ↓
-                            </Button>
-                          </div>
-                        </td>
-                        <td className="px-4 py-2 text-right">
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => removeMember(member.id)}
-                            className="h-7 px-2 text-xs"
-                          >
-                            Remove
-                          </Button>
-                        </td>
+            {members.length === 0 ? (
+              <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                No products in this collection yet.
+              </p>
+            ) : (
+              <>
+                <div className="hidden md:block overflow-x-auto rounded-lg border">
+                  <table className="w-full text-left text-sm">
+                    <thead className="border-b bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th scope="col" className="w-16 px-3 py-2 text-center">
+                          Order
+                        </th>
+                        <th scope="col" className="px-4 py-2">
+                          Product
+                        </th>
+                        <th scope="col" className="px-4 py-2">
+                          Status
+                        </th>
+                        <th scope="col" className="w-28 px-4 py-2 text-center">
+                          Reorder
+                        </th>
+                        <th scope="col" className="w-24 px-4 py-2 text-right">
+                          Action
+                        </th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody className="divide-y">
+                      {members.map((member, index) => (
+                        <tr key={member.id} className="hover:bg-muted/20">
+                          <td className="px-3 py-2 text-center font-mono text-xs text-muted-foreground tabular-nums">
+                            {index + 1}
+                          </td>
+                          <td className="px-4 py-2 font-medium text-foreground">
+                            <div>{member.name}</div>
+                            <div className="font-mono text-xs text-muted-foreground">
+                              {member.slug}
+                            </div>
+                          </td>
+                          <td className="px-4 py-2">
+                            <StatusBadge
+                              tone={
+                                member.status === "published"
+                                  ? "success"
+                                  : "neutral"
+                              }
+                            >
+                              {member.status === "published"
+                                ? "Published"
+                                : "Draft"}
+                            </StatusBadge>
+                            {member.isDisabled && (
+                              <span className="ml-2 text-xs text-destructive">
+                                Disabled
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2 text-center">
+                            <div className="inline-flex gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon-sm"
+                                disabled={index === 0}
+                                onClick={() => moveMember(index, "up")}
+                                aria-label={`Move ${member.name} up`}
+                              >
+                                <ArrowUp aria-hidden="true" className="size-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="icon-sm"
+                                disabled={index === members.length - 1}
+                                onClick={() => moveMember(index, "down")}
+                                aria-label={`Move ${member.name} down`}
+                              >
+                                <ArrowDown aria-hidden="true" className="size-4" />
+                              </Button>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2 text-right">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="text-destructive"
+                              onClick={() => removeMember(member.id)}
+                              aria-label={`Remove ${member.name}`}
+                            >
+                              Remove
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <ul className="md:hidden divide-y rounded-lg border">
+                  {members.map((member, index) => (
+                    <li key={member.id} className="space-y-3 p-3">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {index + 1}
+                        </span>
+                        <span className="font-medium text-foreground">{member.name}</span>
+                        <StatusBadge
+                          tone={
+                            member.status === "published" ? "success" : "neutral"
+                          }
+                        >
+                          {member.status === "published" ? "Published" : "Draft"}
+                        </StatusBadge>
+                      </div>
+                      <div className="font-mono text-xs text-muted-foreground">
+                        {member.slug}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={index === 0}
+                          onClick={() => moveMember(index, "up")}
+                          aria-label={`Move ${member.name} up`}
+                        >
+                          <ArrowUp aria-hidden="true" className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={index === members.length - 1}
+                          onClick={() => moveMember(index, "down")}
+                          aria-label={`Move ${member.name} down`}
+                        >
+                          <ArrowDown aria-hidden="true" className="size-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="ml-auto text-destructive"
+                          onClick={() => removeMember(member.id)}
+                          aria-label={`Remove ${member.name}`}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
 
             {/* Product Picker */}
             <div className="space-y-4 rounded-md border bg-muted/20 p-4">
@@ -520,14 +563,14 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
                 Add Products to Collection
               </h3>
               <form onSubmit={handleSearch} className="flex gap-2">
-                <input
-                  type="text"
+                <Input
+                  type="search"
+                  aria-label="Search products by name"
                   placeholder="Search products by name..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-9 flex-1 rounded-md border bg-background px-3 text-sm"
                 />
-                <Button type="submit" variant="outline" size="sm" disabled={isSearching}>
+                <Button type="submit" variant="outline" disabled={isSearching}>
                   {isSearching ? "Searching..." : "Search"}
                 </Button>
               </form>
@@ -550,12 +593,12 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
                         return (
                           <li
                             key={product.id}
-                            className="flex items-center justify-between px-3 py-2 text-sm"
+                            className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
                           >
-                            <div>
+                            <div className="flex flex-wrap items-baseline gap-x-1">
                               <span className="font-medium">{product.name}</span>{" "}
                               <span className="font-mono text-xs text-muted-foreground">
-                                ({product.slug})
+                                {product.slug}
                               </span>
                             </div>
                             <Button
@@ -564,7 +607,6 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
                               variant={isAlreadyMember ? "outline" : "default"}
                               disabled={isAlreadyMember || members.length >= 200}
                               onClick={() => addMember(product)}
-                              className="h-7 px-2 text-xs"
                             >
                               {isAlreadyMember ? "Added" : "Add"}
                             </Button>
@@ -577,6 +619,64 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
               )}
             </div>
           </div>
+        </section>
+      )}
+
+      {/* Section 3: Delete Collection (Only in Edit mode) */}
+      {initialCollection && (
+        <section className="rounded-lg border border-destructive/40 bg-card p-5 shadow-sm space-y-3">
+          <h2 className="text-lg font-semibold">Delete collection</h2>
+          <p className="text-sm text-muted-foreground">
+            Deleting a collection does not delete its products. This cannot be
+            undone.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            className="text-destructive"
+            disabled={isPending}
+            onClick={() => deleteDialogRef.current?.showModal()}
+          >
+            Delete collection
+          </Button>
+          <dialog
+            ref={deleteDialogRef}
+            aria-labelledby="delete-collection-title"
+            className="m-auto w-full max-w-md rounded-xl border bg-background p-6 backdrop:bg-black/40"
+            onClick={handleDeleteDialogClick}
+          >
+            <div className="space-y-2">
+              <h2 id="delete-collection-title" className="text-lg font-semibold">
+                Delete {initialCollection.name}?
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                This cannot be undone.
+              </p>
+            </div>
+            {metaError !== null && (
+              <p role="alert" className="mt-3 text-sm text-destructive">
+                {metaError}
+              </p>
+            )}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                onClick={closeDeleteDialog}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={isPending}
+                onClick={() => void handleDelete()}
+              >
+                Delete
+              </Button>
+            </div>
+          </dialog>
         </section>
       )}
     </div>
