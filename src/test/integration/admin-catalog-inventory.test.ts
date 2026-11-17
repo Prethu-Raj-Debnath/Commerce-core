@@ -405,7 +405,7 @@ describe("admin category and inventory pages", () => {
     expect(inventoryHtml).toContain("ADMIN-INVENTORY-SKU");
     expect(inventoryHtml).toContain(product.name);
     expect(inventoryHtml).toContain("Size: M");
-    expect(inventoryHtml).toContain("Low Stock");
+    expect(inventoryHtml).toContain("Low stock");
     expect(inventoryHtml).toContain("Save");
     expect(inventoryHtml).toContain("-1");
     expect(inventoryHtml).toContain("+1");

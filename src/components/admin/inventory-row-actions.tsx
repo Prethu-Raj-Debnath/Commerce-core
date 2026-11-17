@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -89,38 +90,72 @@ export function InventoryRowActions({
 
   return (
     <div className="space-y-2">
-      <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-        <label className="sr-only" htmlFor={`quantity-${variantId}`}>
-          Quantity for {sku}
-        </label>
-        <input
-          id={`quantity-${variantId}`}
-          type="number"
-          min="0"
-          step="1"
-          value={quantity}
-          onChange={(event) => setQuantity(event.target.value)}
+      <form onSubmit={save} className="flex flex-wrap items-end gap-2">
+        <div className="grid gap-1">
+          <label
+            htmlFor={`quantity-${variantId}`}
+            className="text-xs text-muted-foreground"
+          >
+            Stock
+          </label>
+          <Input
+            id={`quantity-${variantId}`}
+            type="number"
+            min={0}
+            step={1}
+            value={quantity}
+            onChange={(event) => setQuantity(event.target.value)}
+            disabled={isPending}
+            aria-label={`Quantity for ${sku}`}
+            className="w-24"
+          />
+        </div>
+        <div className="grid gap-1">
+          <label
+            htmlFor={`threshold-${variantId}`}
+            className="text-xs text-muted-foreground"
+          >
+            Alert at
+          </label>
+          <Input
+            id={`threshold-${variantId}`}
+            type="number"
+            min={0}
+            step={1}
+            value={threshold}
+            onChange={(event) => setThreshold(event.target.value)}
+            disabled={isPending}
+            aria-label={`Low-stock threshold for ${sku}`}
+            className="w-24"
+          />
+        </div>
+        <Button type="submit" disabled={isPending}>
+          Save
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
           disabled={isPending}
-          className="h-8 w-20 rounded-md border bg-background px-2 text-sm"
-        />
-        <label className="sr-only" htmlFor={`threshold-${variantId}`}>
-          Low-Stock Threshold for {sku}
-        </label>
-        <input
-          id={`threshold-${variantId}`}
-          type="number"
-          min="0"
-          step="1"
-          value={threshold}
-          onChange={(event) => setThreshold(event.target.value)}
+          onClick={() => void update({ delta: -1 })}
+          aria-label={`Remove one unit from ${sku}`}
+        >
+          -1
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
           disabled={isPending}
-          className="h-8 w-20 rounded-md border bg-background px-2 text-sm"
-        />
-        <Button type="submit" size="sm" disabled={isPending}>Save</Button>
-        <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void update({ delta: -1 })}>-1</Button>
-        <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={() => void update({ delta: 1 })}>+1</Button>
+          onClick={() => void update({ delta: 1 })}
+          aria-label={`Add one unit to ${sku}`}
+        >
+          +1
+        </Button>
       </form>
-      {error !== null && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error !== null && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       {refreshKey > 0 && <RefreshAfterSuccess key={refreshKey} />}
     </div>
   );
