@@ -1,6 +1,8 @@
 import { formatCompactPrice, formatPrice } from "@/lib/utils";
 import type { RevenueSeriesPoint } from "@/modules/admin/services/dashboard-service";
 
+import { RevenueBars } from "./revenue-bars";
+
 function periodLabel(daysAgo: number): string {
   if (daysAgo === 0) {
     return "Today";
@@ -31,11 +33,19 @@ export function RevenueChart({ series }: { series: RevenueSeriesPoint[] }) {
   const total = series.reduce((sum, point) => sum + point.revenue, 0);
   const maxRevenue = Math.max(...series.map((point) => point.revenue), 0);
   const hasRevenue = series.some((point) => point.revenue > 0);
-  const niceMax = niceCeil(maxRevenue);
+  const niceMax = niceCeil(maxRevenue * 1.25);
   const best = series.reduce(
     (top, point) => (point.revenue > top.revenue ? point : top),
     series[0],
   );
+  const bars = series.map((point) => ({
+    key: point.daysAgo,
+    heightPct: (point.revenue / niceMax) * 100,
+    isZero: point.revenue === 0,
+    amount: formatPrice(point.revenue),
+    period: periodLabel(point.daysAgo),
+    orders: `${point.orderCount} ${point.orderCount === 1 ? "order" : "orders"}`,
+  }));
 
   return (
     <section
@@ -61,46 +71,13 @@ export function RevenueChart({ series }: { series: RevenueSeriesPoint[] }) {
       ) : (
         <>
           <div aria-hidden="true" className="mt-4 flex gap-3">
-            <div className="flex h-40 w-10 shrink-0 flex-col justify-between text-right text-xs leading-none tabular-nums text-muted-foreground sm:w-12">
+            <div className="flex h-44 w-10 shrink-0 flex-col justify-between text-right text-xs leading-none tabular-nums text-muted-foreground sm:w-12">
               <span>{formatCompactPrice(niceMax)}</span>
               <span>{formatCompactPrice(niceMax / 2)}</span>
               <span>{formatCompactPrice(0)}</span>
             </div>
             <div className="min-w-0 flex-1">
-              <div className="relative h-40">
-                <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
-                  <div className="border-t border-border/70" />
-                  <div className="border-t border-border/70" />
-                  <div className="border-t border-border/70" />
-                </div>
-                <div className="relative flex h-full items-end gap-1">
-                  {series.map((point) => {
-                    const label = `${periodLabel(point.daysAgo)}: ${formatPrice(point.revenue)} · ${point.orderCount} ${point.orderCount === 1 ? "order" : "orders"}`;
-
-                    return (
-                      <div
-                        key={point.daysAgo}
-                        title={label}
-                        className="flex h-full flex-1 items-end"
-                      >
-                        {point.revenue === 0 ? (
-                          <div
-                            className="w-full bg-border"
-                            style={{ height: "2px" }}
-                          />
-                        ) : (
-                          <div
-                            className="w-full rounded-t bg-primary"
-                            style={{
-                              height: `${(point.revenue / niceMax) * 100}%`,
-                            }}
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+              <RevenueBars bars={bars} />
               <div className="mt-2 flex justify-between text-xs text-muted-foreground">
                 <span>14 days ago</span>
                 <span>7 days ago</span>

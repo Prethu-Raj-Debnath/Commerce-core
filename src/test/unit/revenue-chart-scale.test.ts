@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { tooltipPlacement } from "@/components/admin/revenue-bars";
 import { niceCeil } from "@/components/admin/revenue-chart";
 import { formatCompactPrice } from "@/lib/utils";
 
@@ -18,5 +19,16 @@ describe("formatCompactPrice", () => {
   it("formats minor units as a compact currency label", () => {
     expect(formatCompactPrice(500000)).toBe("$5K");
     expect(formatCompactPrice(0)).toBe("$0");
+  });
+});
+
+describe("tooltipPlacement", () => {
+  it("anchors the detail card near the plot edges", () => {
+    expect(tooltipPlacement(0, 14)).toBe("start");
+    expect(tooltipPlacement(2, 14)).toBe("start");
+    expect(tooltipPlacement(3, 14)).toBe("center");
+    expect(tooltipPlacement(10, 14)).toBe("center");
+    expect(tooltipPlacement(11, 14)).toBe("end");
+    expect(tooltipPlacement(13, 14)).toBe("end");
   });
 });
