@@ -3,7 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { FormField } from "@/components/admin/form-field";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 
 export type AdminCategoryRow = {
   id: string;
@@ -43,51 +46,26 @@ function RefreshAfterSuccess() {
   return null;
 }
 
-function ParentSelect({
-  categories,
-  value,
-  onChange,
-  excludeId,
-}: {
-  categories: AdminCategoryRow[];
-  value: string;
-  onChange: (value: string) => void;
-  excludeId?: string;
-}) {
-  return (
-    <select
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="h-9 rounded-md border bg-background px-2 text-sm"
-      aria-label="Parent Category"
-    >
-      <option value="">None (Top-level)</option>
-      {categories
-        .filter((category) => category.id !== excludeId)
-        .map((category) => (
-          <option key={category.id} value={category.id}>
-            {category.name}
-          </option>
-        ))}
-    </select>
-  );
-}
-
 function CategoryRow({
   category,
   categories,
   onSuccess,
-  onError,
 }: {
   category: AdminCategoryRow;
   categories: AdminCategoryRow[];
   onSuccess: () => void;
-  onError: (message: string) => void;
 }) {
   const [name, setName] = useState(category.name);
   const [slug, setSlug] = useState(category.slug);
   const [parentId, setParentId] = useState(category.parentId ?? "");
   const [isPending, setIsPending] = useState(false);
+  const [rowError, setRowError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const nameFieldId = `category-${category.id}-name`;
+  const slugFieldId = `category-${category.id}-slug`;
+  const parentFieldId = `category-${category.id}-parent`;
 
   async function update(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,6 +74,8 @@ function CategoryRow({
     }
 
     setIsPending(true);
+    setRowError(null);
+    setSaved(false);
     try {
       const response = await fetch(`/api/admin/categories/${category.id}`, {
         method: "PATCH",
@@ -103,12 +83,13 @@ function CategoryRow({
         body: JSON.stringify({ name, slug, parentId: parentId || null }),
       });
       if (!response.ok) {
-        onError(await readErrorMessage(response));
+        setRowError(await readErrorMessage(response));
         return;
       }
+      setSaved(true);
       onSuccess();
     } catch {
-      onError("Unable to save category.");
+      setRowError("Unable to save category.");
     } finally {
       setIsPending(false);
     }
@@ -120,72 +101,157 @@ function CategoryRow({
     }
 
     setIsPending(true);
+    setRowError(null);
+    setSaved(false);
     try {
       const response = await fetch(`/api/admin/categories/${category.id}`, {
         method: "DELETE",
       });
       if (!response.ok) {
-        onError(await readErrorMessage(response));
+        setRowError(await readErrorMessage(response));
         return;
       }
       onSuccess();
     } catch {
-      onError("Unable to delete category.");
+      setRowError("Unable to delete category.");
     } finally {
       setIsPending(false);
     }
   }
 
   return (
-    <tr>
-      <td className="px-4 py-3">
-        <input
-          aria-label={`Name for ${category.name}`}
+    <form
+      onSubmit={update}
+      className="grid gap-3 p-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem_5rem_12rem] md:items-center"
+    >
+      <div className="grid gap-1">
+        <label
+          htmlFor={nameFieldId}
+          className="text-xs text-muted-foreground md:sr-only"
+        >
+          Name
+        </label>
+        <Input
+          id={nameFieldId}
           value={name}
-          onChange={(event) => setName(event.target.value)}
+          onChange={(event) => {
+            setName(event.target.value);
+            setSaved(false);
+          }}
           disabled={isPending}
-          className="h-9 w-full rounded-md border bg-background px-2 text-sm"
         />
-      </td>
-      <td className="px-4 py-3">
-        <input
-          aria-label={`Slug for ${category.name}`}
+      </div>
+      <div className="grid gap-1">
+        <label
+          htmlFor={slugFieldId}
+          className="text-xs text-muted-foreground md:sr-only"
+        >
+          Slug
+        </label>
+        <Input
+          id={slugFieldId}
+          className="font-mono"
           value={slug}
-          onChange={(event) => setSlug(event.target.value)}
+          onChange={(event) => {
+            setSlug(event.target.value);
+            setSaved(false);
+          }}
           disabled={isPending}
-          className="h-9 w-full rounded-md border bg-background px-2 font-mono text-sm"
         />
-      </td>
-      <td className="px-4 py-3">
-        <ParentSelect
-          categories={categories}
+      </div>
+      <div className="grid gap-1">
+        <label
+          htmlFor={parentFieldId}
+          className="text-xs text-muted-foreground md:sr-only"
+        >
+          Parent
+        </label>
+        <NativeSelect
+          id={parentFieldId}
           value={parentId}
-          onChange={setParentId}
-          excludeId={category.id}
-        />
-      </td>
-      <td className="px-4 py-3 text-right tabular-nums">
+          onChange={(event) => {
+            setParentId(event.target.value);
+            setSaved(false);
+          }}
+          disabled={isPending}
+        >
+          <option value="">None (Top-level)</option>
+          {categories
+            .filter((candidate) => candidate.id !== category.id)
+            .map((candidate) => (
+              <option key={candidate.id} value={candidate.id}>
+                {candidate.name}
+              </option>
+            ))}
+        </NativeSelect>
+      </div>
+      <div className="text-sm tabular-nums md:text-right">
+        <span className="md:hidden text-muted-foreground">Products: </span>
         {category.productCount}
-      </td>
-      <td className="px-4 py-3">
-        <div className="flex gap-2">
-          <form onSubmit={update}>
-            <Button type="submit" size="sm" disabled={isPending}>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {confirmingDelete ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs font-medium">
+              Delete {category.name}?
+              {category.productCount > 0
+                ? ` It is used by ${category.productCount} product${
+                    category.productCount === 1 ? "" : "s"
+                  }.`
+                : ""}
+            </p>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isPending}
+                onClick={() => setConfirmingDelete(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={isPending}
+                onClick={() => void remove()}
+              >
+                Delete
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <Button type="submit" disabled={isPending}>
               Save
             </Button>
-          </form>
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={isPending}
-            onClick={remove}
-          >
-            Delete
-          </Button>
-        </div>
-      </td>
-    </tr>
+            <Button
+              type="button"
+              variant="outline"
+              className="text-destructive"
+              disabled={isPending}
+              onClick={() => setConfirmingDelete(true)}
+            >
+              Delete
+            </Button>
+          </>
+        )}
+      </div>
+      {rowError !== null && (
+        <p role="alert" className="text-sm text-destructive md:col-span-full">
+          {rowError}
+        </p>
+      )}
+      {saved && (
+        <p
+          role="status"
+          className="text-sm text-success-soft-foreground md:col-span-full"
+        >
+          Saved
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -239,68 +305,87 @@ export function CategoryManager({
     <div className="space-y-6">
       <section className="rounded-lg border bg-card p-4 shadow-sm">
         <h2 className="text-lg font-semibold tracking-tight">Create Category</h2>
-        <form onSubmit={create} className="mt-4 grid gap-3 md:grid-cols-4">
-          <input
-            name="name"
-            aria-label="Name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Name"
-            required
-            disabled={isCreating}
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-          />
-          <input
-            name="slug"
-            aria-label="Slug"
-            value={slug}
-            onChange={(event) => setSlug(event.target.value)}
-            placeholder="slug"
-            required
-            disabled={isCreating}
-            className="h-9 rounded-md border bg-background px-2 text-sm"
-          />
-          <ParentSelect
-            categories={categories}
-            value={parentId}
-            onChange={setParentId}
-          />
+        <form
+          onSubmit={create}
+          className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem_auto] md:items-end"
+        >
+          <FormField label="Name" htmlFor="category-name">
+            <Input
+              id="category-name"
+              name="name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              required
+              disabled={isCreating}
+            />
+          </FormField>
+          <FormField label="Slug" htmlFor="category-slug">
+            <Input
+              id="category-slug"
+              name="slug"
+              value={slug}
+              onChange={(event) => setSlug(event.target.value)}
+              required
+              disabled={isCreating}
+            />
+          </FormField>
+          <FormField label="Parent" htmlFor="category-parent">
+            <NativeSelect
+              id="category-parent"
+              value={parentId}
+              onChange={(event) => setParentId(event.target.value)}
+              disabled={isCreating}
+            >
+              <option value="">None (Top-level)</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
           <Button type="submit" disabled={isCreating}>
             Create Category
           </Button>
         </form>
+        {error !== null && (
+          <p
+            role="alert"
+            className="mt-3 rounded-md bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {error}
+          </p>
+        )}
       </section>
 
-      {error !== null && (
-        <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
+      {categories.length === 0 ? (
+        <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+          No categories yet. Create your first one above.
         </p>
-      )}
-
-      <div className="overflow-x-auto rounded-lg border bg-card shadow-sm">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-            <tr>
-              <th scope="col" className="px-4 py-3 font-medium">Name</th>
-              <th scope="col" className="px-4 py-3 font-medium">Slug</th>
-              <th scope="col" className="px-4 py-3 font-medium">Parent</th>
-              <th scope="col" className="px-4 py-3 text-right font-medium">Products</th>
-              <th scope="col" className="px-4 py-3 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+      ) : (
+        <div className="overflow-hidden rounded-lg border bg-card shadow-sm">
+          <div
+            aria-hidden="true"
+            className="hidden border-b bg-muted/50 px-4 py-3 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem_5rem_12rem] md:gap-3"
+          >
+            <span>Name</span>
+            <span>Slug</span>
+            <span>Parent</span>
+            <span className="text-right">Products</span>
+            <span>Actions</span>
+          </div>
+          <div className="divide-y">
             {categories.map((category) => (
               <CategoryRow
                 key={category.id}
                 category={category}
                 categories={categories}
                 onSuccess={refresh}
-                onError={setError}
               />
             ))}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </div>
+      )}
       {refreshKey > 0 && <RefreshAfterSuccess key={refreshKey} />}
     </div>
   );

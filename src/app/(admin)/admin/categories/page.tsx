@@ -8,6 +8,7 @@ import {
   CategoryManager,
   type AdminCategoryRow,
 } from "@/components/admin/category-manager";
+import { PageHeader } from "@/components/admin/page-header";
 import { authorizeAdminPage } from "@/lib/auth/server";
 import { db } from "@/lib/db/client";
 import { productCategories, products } from "@/lib/db/schema";
@@ -60,14 +61,10 @@ export default async function AdminCategoriesPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Categories
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Organize products into hierarchical categories.
-        </p>
-      </header>
+      <PageHeader
+        title="Categories"
+        description="Organize products into hierarchical categories."
+      />
       <CategoryManager categories={rows} />
     </div>
   );
