@@ -72,12 +72,14 @@ async function makePublishedProduct(
 
 describe("/collections index page", () => {
   it("renders published collections with name, description, and link", async () => {
-    await collectionService.createCollection({
+    const summer = await collectionService.createCollection({
       name: "Summer Picks",
       slug: "summer-picks",
       description: "Sun and sand essentials",
       isPublished: true,
     });
+    const product = await makePublishedProduct("summer-pick", "Summer Pick");
+    await collectionService.setCollectionProducts(summer.id, [product.id]);
     await collectionService.createCollection({
       name: "Secret Drafts",
       slug: "secret-drafts",

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 import {
   BadRequestError,
@@ -7,7 +7,13 @@ import {
 } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
 import { isUniqueViolation } from "@/lib/db/errors";
-import { collectionProducts, collections, products } from "@/lib/db/schema";
+import {
+  collectionProducts,
+  collections,
+  productImages,
+  products,
+} from "@/lib/db/schema";
+import { purchasableCondition } from "../queries";
 import {
   createCollectionSchema,
   updateCollectionSchema,
@@ -44,6 +50,20 @@ export type CollectionAdminRow = {
   created_at: Date;
   updated_at: Date;
   productCount: number;
+};
+
+export type CollectionPreviewImage = {
+  url: string;
+  altText: string | null;
+};
+
+export type PublishedCollectionWithPreview = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  productCount: number;
+  previewImages: CollectionPreviewImage[];
 };
 
 export async function assertCollectionExists(id: string): Promise<void> {
@@ -245,6 +265,97 @@ export async function listPublishedCollections() {
     .from(collections)
     .where(eq(collections.is_published, true))
     .orderBy(asc(collections.name));
+}
+
+const MAX_PREVIEW_IMAGES = 4;
+
+/**
+ * Collections index read: every published collection with its storefront-
+ * visible product count and up to four preview images.
+ *
+ * Two queries total. Visibility is exactly `purchasableCondition()` — the same
+ * rule `listStorefrontProducts({ collectionSlug })` applies — so drafts,
+ * disabled, and soft-deleted products are neither counted nor previewed.
+ * Products are seeded in the collection's own order (`sort_order`, then the
+ * featured ordering's `created_at DESC, id DESC` tiebreak) and the primary
+ * image per product is the first by `sort_order`/`id`, matching ProductCard.
+ */
+export async function listPublishedCollectionsWithPreview(): Promise<
+  PublishedCollectionWithPreview[]
+> {
+  const published = await db
+    .select({
+      id: collections.id,
+      slug: collections.slug,
+      name: collections.name,
+      description: collections.description,
+    })
+    .from(collections)
+    .where(eq(collections.is_published, true))
+    .orderBy(asc(collections.name));
+
+  if (published.length === 0) {
+    return [];
+  }
+
+  const primaryImage = db
+    .select({
+      url: productImages.url,
+      altText: productImages.alt_text,
+    })
+    .from(productImages)
+    .where(eq(productImages.product_id, products.id))
+    .orderBy(asc(productImages.sort_order), asc(productImages.id))
+    .limit(1)
+    .as("primary_image");
+
+  const rows = await db
+    .select({
+      collectionId: collectionProducts.collection_id,
+      imageUrl: primaryImage.url,
+      imageAltText: primaryImage.altText,
+    })
+    .from(collectionProducts)
+    .innerJoin(products, eq(products.id, collectionProducts.product_id))
+    .leftJoinLateral(primaryImage, sql`true`)
+    .where(
+      and(
+        inArray(
+          collectionProducts.collection_id,
+          published.map((collection) => collection.id),
+        ),
+        purchasableCondition(),
+      ),
+    )
+    .orderBy(
+      asc(collectionProducts.collection_id),
+      asc(collectionProducts.sort_order),
+      desc(products.created_at),
+      desc(products.id),
+    );
+
+  const productCounts = new Map<string, number>();
+  const previewImages = new Map<string, CollectionPreviewImage[]>();
+
+  for (const row of rows) {
+    productCounts.set(row.collectionId, (productCounts.get(row.collectionId) ?? 0) + 1);
+
+    if (row.imageUrl === null) {
+      continue;
+    }
+
+    const preview = previewImages.get(row.collectionId) ?? [];
+    if (preview.length < MAX_PREVIEW_IMAGES) {
+      preview.push({ url: row.imageUrl, altText: row.imageAltText });
+      previewImages.set(row.collectionId, preview);
+    }
+  }
+
+  return published.map((collection) => ({
+    ...collection,
+    productCount: productCounts.get(collection.id) ?? 0,
+    previewImages: previewImages.get(collection.id) ?? [],
+  }));
 }
 
 export async function getPublishedCollectionBySlug(slug: string) {

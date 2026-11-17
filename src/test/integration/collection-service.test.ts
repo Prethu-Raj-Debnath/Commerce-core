@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/api/errors";
-import { collectionProducts, products } from "@/lib/db/schema";
+import { collectionProducts, productImages, products } from "@/lib/db/schema";
 import { testDb } from "@/lib/db/test-client";
 import * as categoryService from "@/modules/catalog/services/category-service";
 import * as collectionService from "@/modules/catalog/services/collection-service";
@@ -23,6 +23,24 @@ async function makeProduct(slug: string, status: "draft" | "published" = "publis
     await productService.publishProduct(product.id);
   }
   return product;
+}
+
+async function insertImage(
+  productId: string,
+  sortOrder = 0,
+  altText: string | null = null,
+) {
+  const [row] = await testDb
+    .insert(productImages)
+    .values({
+      product_id: productId,
+      cloudinary_public_id: `test/${productId}/${sortOrder}`,
+      url: `https://example.test/${productId}-${sortOrder}.jpg`,
+      alt_text: altText,
+      sort_order: sortOrder,
+    })
+    .returning();
+  return row;
 }
 
 describe("collection service", () => {
@@ -257,6 +275,110 @@ describe("collection service", () => {
       await expect(
         collectionService.getPublishedCollectionBySlug("non-existent"),
       ).rejects.toBeInstanceOf(NotFoundError);
+    });
+  });
+
+  describe("listPublishedCollectionsWithPreview", () => {
+    it("counts visible products and returns up to four primary preview images in curated order", async () => {
+      const col = await collectionService.createCollection({
+        name: "Preview Set",
+        slug: "preview-set",
+        description: "Four covers",
+        isPublished: true,
+      });
+
+      const members: { id: string }[] = [];
+      for (let index = 1; index <= 5; index += 1) {
+        members.push(await makeProduct(`preview-${index}`));
+      }
+      await collectionService.setCollectionProducts(
+        col.id,
+        members.map((product) => product.id),
+      );
+
+      // The first product has two images; the lower sort_order must win.
+      await insertImage(members[0].id, 1, "second");
+      const primary = await insertImage(members[0].id, 0, "first");
+      const second = await insertImage(members[1].id, 0);
+      const third = await insertImage(members[2].id, 0);
+      const fourth = await insertImage(members[3].id, 0);
+      await insertImage(members[4].id, 0); // fifth falls outside the cap
+
+      const entry = (
+        await collectionService.listPublishedCollectionsWithPreview()
+      ).find((collection) => collection.id === col.id);
+
+      expect(entry?.name).toBe("Preview Set");
+      expect(entry?.description).toBe("Four covers");
+      expect(entry?.productCount).toBe(5);
+      expect(entry?.previewImages).toEqual([
+        { url: primary.url, altText: "first" },
+        { url: second.url, altText: null },
+        { url: third.url, altText: null },
+        { url: fourth.url, altText: null },
+      ]);
+    });
+
+    it("excludes unpublished collections", async () => {
+      await collectionService.createCollection({
+        name: "Public Set",
+        slug: "public-set",
+        isPublished: true,
+      });
+      await collectionService.createCollection({
+        name: "Draft Set",
+        slug: "draft-set",
+        isPublished: false,
+      });
+
+      const list = await collectionService.listPublishedCollectionsWithPreview();
+
+      expect(list.map((collection) => collection.slug)).toEqual(["public-set"]);
+    });
+
+    it("returns zero products and no previews for an empty collection", async () => {
+      const col = await collectionService.createCollection({
+        name: "Empty Set",
+        slug: "empty-set",
+        isPublished: true,
+      });
+
+      const entry = (
+        await collectionService.listPublishedCollectionsWithPreview()
+      ).find((collection) => collection.id === col.id);
+
+      expect(entry?.productCount).toBe(0);
+      expect(entry?.previewImages).toEqual([]);
+    });
+
+    it("skips products without an image and ignores non-purchasable members", async () => {
+      const col = await collectionService.createCollection({
+        name: "Filtered Set",
+        slug: "filtered-set",
+        isPublished: true,
+      });
+
+      const withoutImage = await makeProduct("no-image");
+      const withImage = await makeProduct("has-image");
+      const draft = await makeProduct("draft-member", "draft");
+
+      await collectionService.setCollectionProducts(col.id, [
+        withoutImage.id,
+        withImage.id,
+        draft.id,
+      ]);
+
+      const image = await insertImage(withImage.id, 0, "kept");
+      await insertImage(draft.id, 0, "draft-only");
+
+      const entry = (
+        await collectionService.listPublishedCollectionsWithPreview()
+      ).find((collection) => collection.id === col.id);
+
+      expect(entry?.productCount).toBe(2);
+      expect(entry?.previewImages).toEqual([
+        { url: image.url, altText: "kept" },
+      ]);
     });
   });
 });
