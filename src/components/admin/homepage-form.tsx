@@ -1,8 +1,11 @@
 "use client";
 
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 
+import { FilePicker } from "@/components/admin/file-picker";
+import { FormField } from "@/components/admin/form-field";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +16,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import type { HomepageContentAdmin } from "@/modules/content/services/homepage-service";
 
 export type AdminCollectionOption = {
@@ -317,24 +321,6 @@ export function HomepageForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-8">
-      {errorMessage && (
-        <div
-          role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
-        >
-          {errorMessage}
-        </div>
-      )}
-
-      {successMessage && (
-        <div
-          role="status"
-          className="rounded-md border border-success-soft-foreground/30 bg-success-soft p-4 text-sm text-success-soft-foreground"
-        >
-          {successMessage}
-        </div>
-      )}
-
       {/* Hero Configuration Card */}
       <Card>
         <CardHeader>
@@ -344,13 +330,11 @@ export function HomepageForm({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="hero-heading">Heading *</Label>
-              <span className="text-xs text-muted-foreground">
-                {heading.length} / 120
-              </span>
-            </div>
+          <FormField
+            label="Heading *"
+            htmlFor="hero-heading"
+            counter={{ current: heading.length, max: 120 }}
+          >
             <Input
               id="hero-heading"
               value={heading}
@@ -359,34 +343,29 @@ export function HomepageForm({
               required
               placeholder="e.g. Commerce-Core"
             />
-          </div>
+          </FormField>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="hero-subheading">Subheading</Label>
-              <span className="text-xs text-muted-foreground">
-                {subheading.length} / 300
-              </span>
-            </div>
-            <textarea
+          <FormField
+            label="Subheading"
+            htmlFor="hero-subheading"
+            counter={{ current: subheading.length, max: 300 }}
+          >
+            <Textarea
               id="hero-subheading"
               value={subheading}
               onChange={(e) => setSubheading(e.target.value)}
               maxLength={300}
               rows={3}
-              className="flex w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
               placeholder="A brief description of your store..."
             />
-          </div>
+          </FormField>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="cta-label">CTA Label</Label>
-                <span className="text-xs text-muted-foreground">
-                  {ctaLabel.length} / 40
-                </span>
-              </div>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            <FormField
+              label="CTA Label"
+              htmlFor="cta-label"
+              counter={{ current: ctaLabel.length, max: 40 }}
+            >
               <Input
                 id="cta-label"
                 value={ctaLabel}
@@ -394,20 +373,20 @@ export function HomepageForm({
                 maxLength={40}
                 placeholder="e.g. Shop New Arrivals"
               />
-            </div>
+            </FormField>
 
-            <div className="space-y-2">
-              <Label htmlFor="cta-href">CTA Link</Label>
+            <FormField
+              label="CTA Link"
+              htmlFor="cta-href"
+              hint="Must be a relative path starting with '/' or an https:// URL."
+            >
               <Input
                 id="cta-href"
                 value={ctaHref}
                 onChange={(e) => setCtaHref(e.target.value)}
                 placeholder="e.g. /collections/summer or https://..."
               />
-              <p className="text-xs text-muted-foreground">
-                Must be a relative path starting with &apos;/&apos; or an https:// URL.
-              </p>
-            </div>
+            </FormField>
           </div>
 
           <div className="space-y-3 border-t pt-4">
@@ -445,63 +424,72 @@ export function HomepageForm({
               )}
             </div>
 
+            <p className="text-xs text-muted-foreground">
+              Image changes are applied when you click Save Changes.
+            </p>
+
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="hero-image-upload">Upload image</Label>
-                <input
+              <div className="space-y-3 rounded-lg border p-4">
+                <h4 className="text-sm font-medium">Upload an image</h4>
+                <FilePicker
                   id="hero-image-upload"
-                  type="file"
                   accept={HERO_IMAGE_ACCEPT}
-                  onChange={(event) => void uploadHeroImage(event)}
+                  label="Choose image"
                   disabled={isSaving || imageAction !== null}
-                  className="block w-full text-sm"
+                  busy={imageAction === "upload"}
+                  helperText="JPG, PNG, WebP or AVIF, under 8 MB."
+                  onChange={(event) => void uploadHeroImage(event)}
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="hero-image-url">Use an image link</Label>
-                <div className="flex gap-2">
-                  <Input
-                    id="hero-image-url"
-                    type="url"
-                    value={heroImageUrl}
-                    onChange={(event) => setHeroImageUrl(event.target.value)}
-                    placeholder="https://example.com/hero.jpg"
-                    disabled={isSaving || imageAction !== null}
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => void importHeroImage()}
-                    disabled={
-                      isSaving ||
-                      imageAction !== null ||
-                      heroImageUrl.trim().length === 0
-                    }
-                  >
-                    {imageAction === "import" ? "Importing..." : "Import"}
-                  </Button>
-                </div>
+              <div className="space-y-3 rounded-lg border p-4">
+                <h4 className="text-sm font-medium">Use an image link</h4>
+                <FormField
+                  label="Image URL"
+                  htmlFor="hero-image-url"
+                  hint="The image is copied to Cloudinary."
+                >
+                  <div className="flex gap-2">
+                    <Input
+                      id="hero-image-url"
+                      type="url"
+                      value={heroImageUrl}
+                      onChange={(event) => setHeroImageUrl(event.target.value)}
+                      placeholder="https://example.com/hero.jpg"
+                      disabled={isSaving || imageAction !== null}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void importHeroImage()}
+                      disabled={
+                        isSaving ||
+                        imageAction !== null ||
+                        heroImageUrl.trim().length === 0
+                      }
+                    >
+                      {imageAction === "import" ? "Importing..." : "Import"}
+                    </Button>
+                  </div>
+                </FormField>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              {heroImage && (
+            {heroImage && (
+              <div className="flex justify-end">
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="outline"
+                  size="sm"
+                  className="text-destructive"
                   onClick={removeHeroImage}
                   disabled={isSaving || imageAction !== null}
                 >
+                  <Trash2 aria-hidden="true" className="size-4" />
                   Remove image
                 </Button>
-              )}
-              {imageAction === "upload" && (
-                <span className="text-xs text-muted-foreground">
-                  Uploading...
-                </span>
-              )}
-            </div>
+              </div>
+            )}
 
             {imageError && (
               <div
@@ -525,39 +513,39 @@ export function HomepageForm({
                 Choose up to 4 collections to highlight on the storefront.
               </CardDescription>
             </div>
-            <div className="rounded-full bg-muted px-3 py-1 text-xs font-semibold text-muted-foreground">
+            <StatusBadge tone="neutral">
               {selectedCollections.length} / 4
-            </div>
+            </StatusBadge>
           </div>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Add Collection Selector */}
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex-1 min-w-[200px] space-y-2">
-              <Label htmlFor="add-collection">Add Collection</Label>
-              <select
-                id="add-collection"
-                value={selectedToAdd}
-                onChange={(e) => setSelectedToAdd(e.target.value)}
-                disabled={
-                  selectedCollections.length >= 4 ||
-                  unselectedCollections.length === 0
-                }
-                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <option value="">
-                  {selectedCollections.length >= 4
-                    ? "Maximum 4 collections reached"
-                    : unselectedCollections.length === 0
-                      ? "No more collections available"
-                      : "Select a collection to add..."}
-                </option>
-                {unselectedCollections.map((col) => (
-                  <option key={col.id} value={col.id}>
-                    {col.name} ({col.slug}){!col.is_published ? " [Draft]" : ""}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <FormField label="Add Collection" htmlFor="add-collection">
+                <NativeSelect
+                  id="add-collection"
+                  value={selectedToAdd}
+                  onChange={(e) => setSelectedToAdd(e.target.value)}
+                  disabled={
+                    selectedCollections.length >= 4 ||
+                    unselectedCollections.length === 0
+                  }
+                >
+                  <option value="">
+                    {selectedCollections.length >= 4
+                      ? "Maximum 4 collections reached"
+                      : unselectedCollections.length === 0
+                        ? "No more collections available"
+                        : "Select a collection to add..."}
                   </option>
-                ))}
-              </select>
+                  {unselectedCollections.map((col) => (
+                    <option key={col.id} value={col.id}>
+                      {col.name} ({col.slug}){!col.is_published ? " [Draft]" : ""}
+                    </option>
+                  ))}
+                </NativeSelect>
+              </FormField>
             </div>
             <Button
               type="button"
@@ -572,106 +560,165 @@ export function HomepageForm({
             </Button>
           </div>
 
-          {/* Table of Selected Collections */}
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th scope="col" className="w-16 px-3 py-2 text-center">
-                    Order
-                  </th>
-                  <th scope="col" className="px-4 py-2">
-                    Collection
-                  </th>
-                  <th scope="col" className="px-4 py-2">
-                    Status
-                  </th>
-                  <th scope="col" className="w-28 px-4 py-2 text-center">
-                    Reorder
-                  </th>
-                  <th scope="col" className="w-24 px-4 py-2 text-right">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {selectedCollections.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={5}
-                      className="px-4 py-8 text-center text-sm text-muted-foreground"
-                    >
-                      No collections featured yet. Select a collection above to feature it.
-                    </td>
-                  </tr>
-                ) : (
-                  selectedCollections.map((col, index) => (
-                    <tr key={col.id} className="hover:bg-muted/20">
-                      <td className="px-3 py-2 text-center font-mono text-xs text-muted-foreground tabular-nums">
-                        {index + 1}
-                      </td>
-                      <td className="px-4 py-2 font-medium text-foreground">
-                        <div>{col.name}</div>
-                        <div className="font-mono text-xs text-muted-foreground">
-                          {col.slug}
-                        </div>
-                      </td>
-                      <td className="px-4 py-2">
-                        <StatusBadge
-                          tone={col.isPublished ? "success" : "neutral"}
-                        >
-                          {col.isPublished ? "Published" : "Not published"}
-                        </StatusBadge>
-                      </td>
-                      <td className="px-4 py-2 text-center">
-                        <div className="inline-flex gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={index === 0}
-                            onClick={() => handleMove(index, "up")}
-                            aria-label={`Move ${col.name} up`}
-                            className="h-7 w-7 p-0"
-                          >
-                            ↑
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={index === selectedCollections.length - 1}
-                            onClick={() => handleMove(index, "down")}
-                            aria-label={`Move ${col.name} down`}
-                            className="h-7 w-7 p-0"
-                          >
-                            ↓
-                          </Button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        <Button
-                          type="button"
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => handleRemoveCollection(col.id)}
-                          aria-label={`Remove ${col.name}`}
-                          className="h-7 px-2 text-xs"
-                        >
-                          Remove
-                        </Button>
-                      </td>
+          {/* Selected Collections */}
+          {selectedCollections.length === 0 ? (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+              No featured collections selected.
+            </p>
+          ) : (
+            <>
+              <div className="hidden md:block overflow-x-auto rounded-lg border">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th scope="col" className="px-3 py-2">Order</th>
+                      <th scope="col" className="px-3 py-2">Collection</th>
+                      <th scope="col" className="px-3 py-2">Status</th>
+                      <th scope="col" className="px-3 py-2">Reorder</th>
+                      <th scope="col" className="px-3 py-2 text-right">Action</th>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y">
+                    {selectedCollections.map((col, index) => (
+                      <tr key={col.id}>
+                        <td className="px-3 py-2 font-mono text-xs text-muted-foreground tabular-nums">
+                          {index + 1}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="font-medium text-foreground">{col.name}</div>
+                          <div className="font-mono text-xs text-muted-foreground">
+                            {col.slug}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2">
+                          <StatusBadge
+                            tone={col.isPublished ? "success" : "neutral"}
+                          >
+                            {col.isPublished ? "Published" : "Draft"}
+                          </StatusBadge>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              disabled={index === 0}
+                              onClick={() => handleMove(index, "up")}
+                              aria-label={`Move ${col.name} up`}
+                            >
+                              <ArrowUp aria-hidden="true" className="size-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon-sm"
+                              disabled={index === selectedCollections.length - 1}
+                              onClick={() => handleMove(index, "down")}
+                              aria-label={`Move ${col.name} down`}
+                            >
+                              <ArrowDown aria-hidden="true" className="size-4" />
+                            </Button>
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="text-destructive"
+                            onClick={() => handleRemoveCollection(col.id)}
+                            aria-label={`Remove ${col.name}`}
+                          >
+                            Remove
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <ul className="md:hidden divide-y rounded-lg border">
+                {selectedCollections.map((col, index) => (
+                  <li key={col.id} className="space-y-3 p-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        {index + 1}
+                      </span>
+                      <span className="font-medium text-foreground">{col.name}</span>
+                      <StatusBadge
+                        tone={col.isPublished ? "success" : "neutral"}
+                      >
+                        {col.isPublished ? "Published" : "Draft"}
+                      </StatusBadge>
+                    </div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                      {col.slug}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        disabled={index === 0}
+                        onClick={() => handleMove(index, "up")}
+                        aria-label={`Move ${col.name} up`}
+                      >
+                        <ArrowUp aria-hidden="true" className="size-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-sm"
+                        disabled={index === selectedCollections.length - 1}
+                        onClick={() => handleMove(index, "down")}
+                        aria-label={`Move ${col.name} down`}
+                      >
+                        <ArrowDown aria-hidden="true" className="size-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="ml-auto text-destructive"
+                        onClick={() => handleRemoveCollection(col.id)}
+                        aria-label={`Remove ${col.name}`}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </CardContent>
       </Card>
 
-      <div className="flex justify-end">
-        <Button type="submit" disabled={isSaving}>
+      <div className="flex flex-col gap-3 sm:items-end">
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+          >
+            {errorMessage}
+          </div>
+        )}
+
+        {successMessage && (
+          <div
+            role="status"
+            className="rounded-md border border-success-soft-foreground/30 bg-success-soft p-4 text-sm text-success-soft-foreground"
+          >
+            {successMessage}
+          </div>
+        )}
+
+        <Button
+          type="submit"
+          disabled={isSaving}
+          className="w-full sm:w-auto"
+        >
           {isSaving ? "Saving..." : "Save Changes"}
         </Button>
       </div>

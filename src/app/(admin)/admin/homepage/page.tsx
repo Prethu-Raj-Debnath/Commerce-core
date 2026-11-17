@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AdminForbidden } from "@/components/admin/admin-forbidden";
 import { HomepageForm } from "@/components/admin/homepage-form";
+import { PageHeader } from "@/components/admin/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { authorizeAdminPage } from "@/lib/auth/server";
+import { cn } from "@/lib/utils";
 import * as collectionService from "@/modules/catalog/services/collection-service";
 import * as homepageService from "@/modules/content/services/homepage-service";
 
@@ -26,14 +30,20 @@ export default async function AdminHomepagePage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Homepage Content
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Configure the hero banner and featured collections displayed on the storefront.
-        </p>
-      </header>
+      <PageHeader
+        title="Homepage Content"
+        description="Configure the hero banner and featured collections displayed on the storefront."
+        actions={
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(buttonVariants({ variant: "outline" }))}
+          >
+            View homepage
+          </Link>
+        }
+      />
 
       <HomepageForm
         initialData={homepageContent}

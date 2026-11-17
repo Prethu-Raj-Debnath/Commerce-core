@@ -22,7 +22,7 @@ export function FormField({
 }: FormFieldProps) {
   return (
     <div className="grid gap-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-h-6 items-end justify-between gap-2">
         <Label htmlFor={htmlFor}>{label}</Label>
         {counter && (
           <span
