@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 type FormFieldProps = {
   label: string;
   htmlFor: string;
+  required?: boolean;
   hint?: string;
   error?: string;
   counter?: { current: number; max: number };
@@ -15,6 +16,7 @@ type FormFieldProps = {
 export function FormField({
   label,
   htmlFor,
+  required,
   hint,
   error,
   counter,
@@ -23,7 +25,14 @@ export function FormField({
   return (
     <div className="grid gap-1.5">
       <div className="flex min-h-6 items-end justify-between gap-2">
-        <Label htmlFor={htmlFor}>{label}</Label>
+        <Label htmlFor={htmlFor}>
+          {label}
+          {required && (
+            <span aria-hidden="true" className="ml-0.5 text-destructive">
+              *
+            </span>
+          )}
+        </Label>
         {counter && (
           <span
             className={cn(

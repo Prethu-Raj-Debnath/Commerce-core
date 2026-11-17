@@ -309,7 +309,7 @@ export function CategoryManager({
           onSubmit={create}
           className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_14rem_auto] md:items-end"
         >
-          <FormField label="Name" htmlFor="category-name">
+          <FormField label="Name" htmlFor="category-name" required>
             <Input
               id="category-name"
               name="name"
@@ -319,7 +319,7 @@ export function CategoryManager({
               disabled={isCreating}
             />
           </FormField>
-          <FormField label="Slug" htmlFor="category-slug">
+          <FormField label="Slug" htmlFor="category-slug" required>
             <Input
               id="category-slug"
               name="slug"

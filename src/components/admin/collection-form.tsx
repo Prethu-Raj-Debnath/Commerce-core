@@ -272,7 +272,7 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
           </div>
 
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <FormField label="Name" htmlFor="col-name">
+            <FormField label="Name" htmlFor="col-name" required>
               <Input
                 id="col-name"
                 required
@@ -297,6 +297,7 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
             <FormField
               label="Slug"
               htmlFor="col-slug"
+              required
               hint="Used in the collection address."
             >
               <Input

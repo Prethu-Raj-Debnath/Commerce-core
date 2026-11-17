@@ -483,12 +483,13 @@ export function ProductForm({
   return (
     <div className="space-y-6">
       <form onSubmit={save} className="space-y-6 rounded-lg border bg-card p-5 shadow-sm">
-        <FormField label="Name" htmlFor="product-name">
+        <FormField label="Name" htmlFor="product-name" required>
           <Input id="product-name" value={name} onChange={(event) => setName(event.target.value)} required disabled={isPending} />
         </FormField>
         <FormField
           label="Slug"
           htmlFor="product-slug"
+          required
           hint="Used in the product address, for example /products/your-slug."
         >
           <Input id="product-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required disabled={isPending} />
