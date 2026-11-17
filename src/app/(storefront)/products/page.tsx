@@ -185,7 +185,11 @@ export default async function ProductsPage({
       ) : (
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {data.items.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <ProductCard
+              key={product.id}
+              product={product}
+              headingLevel="h2"
+            />
           ))}
         </ul>
       )}

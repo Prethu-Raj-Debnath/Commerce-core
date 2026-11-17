@@ -9,8 +9,20 @@ import type { StorefrontProductCard } from "@/modules/catalog/services/storefron
  * minimum variant price (DEC-016/DEC-020), and an out-of-stock note. Zero-stock
  * products stay visible per the PRD's out-of-stock handling — availability
  * comes from B1's read service and is not recomputed here.
+ *
+ * `headingLevel` keeps the document outline sequential: listing pages that put
+ * cards straight under the page `h1` pass "h2"; sections nested under an `h2`
+ * keep the default "h3".
  */
-export function ProductCard({ product }: { product: StorefrontProductCard }) {
+export function ProductCard({
+  product,
+  headingLevel = "h3",
+}: {
+  product: StorefrontProductCard;
+  headingLevel?: "h2" | "h3";
+}) {
+  const Heading = headingLevel;
+
   return (
     <li>
       <Link
@@ -34,9 +46,9 @@ export function ProductCard({ product }: { product: StorefrontProductCard }) {
           )}
         </div>
         <div className="mt-2 space-y-1">
-          <h3 className="text-sm text-foreground line-clamp-2">
+          <Heading className="text-sm text-foreground line-clamp-2">
             {product.name}
-          </h3>
+          </Heading>
           <p className="text-sm font-semibold text-foreground">
             {formatPrice(product.minPrice)}
           </p>
