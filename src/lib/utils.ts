@@ -12,12 +12,27 @@ const priceFormatter = new Intl.NumberFormat(siteConfig.currency.locale, {
   currency: siteConfig.currency.code,
 })
 
+const compactPriceFormatter = new Intl.NumberFormat(siteConfig.currency.locale, {
+  style: "currency",
+  currency: siteConfig.currency.code,
+  notation: "compact",
+  maximumFractionDigits: 1,
+})
+
 /**
  * Format a price held in integer minor units (`1999` → "$19.99", DEC-020) for
  * display, using the single site-wide currency configuration.
  */
 export function formatPrice(minorUnits: number): string {
   return priceFormatter.format(minorUnits / 100)
+}
+
+/**
+ * Compact currency label for axis ticks (`500000` → "$5K"), sharing the same
+ * site-wide currency configuration as `formatPrice`.
+ */
+export function formatCompactPrice(minorUnits: number): string {
+  return compactPriceFormatter.format(minorUnits / 100)
 }
 
 /**
