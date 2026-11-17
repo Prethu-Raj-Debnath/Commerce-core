@@ -10,11 +10,13 @@ export function StatusPage({
   icon: Icon,
   title,
   description,
+  note,
   children,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
+  note?: ReactNode;
   children?: ReactNode;
 }) {
   return (
@@ -23,11 +25,14 @@ export function StatusPage({
         <Icon className="size-6" aria-hidden />
       </span>
       <h1 className="mt-6 text-2xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-2 text-muted-foreground">{description}</p>
+      <p className="mt-2 text-balance text-muted-foreground">{description}</p>
       {children ? (
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           {children}
         </div>
+      ) : null}
+      {note ? (
+        <p className="mt-6 text-xs text-muted-foreground">{note}</p>
       ) : null}
     </div>
   );

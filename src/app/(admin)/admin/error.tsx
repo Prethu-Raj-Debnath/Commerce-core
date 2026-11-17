@@ -18,22 +18,16 @@ export default function AdminError({
   reset: () => void;
 }) {
   return (
-    <div>
-      <StatusPage
-        icon={TriangleAlert}
-        title="Something went wrong"
-        description="This admin page failed to load. Try again, or go back to the dashboard."
-      >
-        <Button onClick={() => reset()}>Try again</Button>
-        <Link href="/admin" className={buttonVariants({ variant: "outline" })}>
-          Back to dashboard
-        </Link>
-      </StatusPage>
-      {error.digest && (
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          Reference: {error.digest}
-        </p>
-      )}
-    </div>
+    <StatusPage
+      icon={TriangleAlert}
+      title="Something went wrong"
+      description="This admin page failed to load. Try again, or go back to the dashboard."
+      note={error.digest ? `Reference: ${error.digest}` : undefined}
+    >
+      <Button onClick={() => reset()}>Try again</Button>
+      <Link href="/admin" className={buttonVariants({ variant: "outline" })}>
+        Back to dashboard
+      </Link>
+    </StatusPage>
   );
 }

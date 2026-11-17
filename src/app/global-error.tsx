@@ -26,6 +26,7 @@ export default function GlobalError({
           icon={TriangleAlert}
           title="Something went wrong"
           description="The site hit an unexpected error. Please try again."
+          note={error.digest ? `Reference: ${error.digest}` : undefined}
         >
           <Button onClick={() => reset()}>Try again</Button>
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
@@ -33,11 +34,6 @@ export default function GlobalError({
             Back to home
           </a>
         </StatusPage>
-        {error.digest && (
-          <p className="mt-6 text-center text-xs text-muted-foreground">
-            Reference: {error.digest}
-          </p>
-        )}
       </body>
     </html>
   );

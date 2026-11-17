@@ -19,22 +19,16 @@ export default function StorefrontError({
   reset: () => void;
 }) {
   return (
-    <div>
-      <StatusPage
-        icon={TriangleAlert}
-        title="Something went wrong"
-        description="An unexpected error occurred while loading this page. Please try again."
-      >
-        <Button onClick={() => reset()}>Try again</Button>
-        <Link href="/" className={buttonVariants({ variant: "outline" })}>
-          Back to home
-        </Link>
-      </StatusPage>
-      {error.digest && (
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          Reference: {error.digest}
-        </p>
-      )}
-    </div>
+    <StatusPage
+      icon={TriangleAlert}
+      title="Something went wrong"
+      description="An unexpected error occurred while loading this page. Please try again."
+      note={error.digest ? `Reference: ${error.digest}` : undefined}
+    >
+      <Button onClick={() => reset()}>Try again</Button>
+      <Link href="/" className={buttonVariants({ variant: "outline" })}>
+        Back to home
+      </Link>
+    </StatusPage>
   );
 }
