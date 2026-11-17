@@ -10,8 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth/client";
 
 /**
@@ -69,11 +69,19 @@ export function ChangePasswordForm() {
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {success && (
-          <p className="text-sm text-foreground">Password updated.</p>
+          <p
+            role="status"
+            className="rounded-lg border border-success/30 bg-success-soft p-3 text-sm text-success-soft-foreground"
+          >
+            Password updated.
+          </p>
         )}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="current-password">Current password</Label>
+          <FormField
+            label="Current password"
+            htmlFor="current-password"
+            required
+          >
             <Input
               id="current-password"
               name="currentPassword"
@@ -83,9 +91,8 @@ export function ChangePasswordForm() {
               value={currentPassword}
               onChange={(event) => setCurrentPassword(event.target.value)}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="new-password">New password</Label>
+          </FormField>
+          <FormField label="New password" htmlFor="new-password" required>
             <Input
               id="new-password"
               name="newPassword"
@@ -96,9 +103,12 @@ export function ChangePasswordForm() {
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
             />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="confirm-password">Confirm new password</Label>
+          </FormField>
+          <FormField
+            label="Confirm new password"
+            htmlFor="confirm-password"
+            required
+          >
             <Input
               id="confirm-password"
               name="confirmPassword"
@@ -109,13 +119,22 @@ export function ChangePasswordForm() {
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
             />
-          </div>
+          </FormField>
 
           {error ? (
-            <p className="text-sm text-destructive" role="alert">{error}</p>
+            <p
+              role="alert"
+              className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              {error}
+            </p>
           ) : null}
 
-          <Button type="submit" className="w-full" disabled={submitting}>
+          <Button
+            type="submit"
+            className="w-full sm:w-auto"
+            disabled={submitting}
+          >
             {submitting ? "Updating..." : "Update password"}
           </Button>
         </form>

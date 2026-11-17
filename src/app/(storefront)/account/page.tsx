@@ -3,17 +3,18 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { getSession } from "@/lib/auth/server";
-import { auth } from "@/lib/auth";
-
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import { SignOutButton } from "@/components/auth/sign-out-button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { auth } from "@/lib/auth";
+import { getSession } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
   title: "Your account",
@@ -53,41 +54,74 @@ export default async function AccountPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-10 sm:px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Your account</h1>
+    <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-10 sm:px-6">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Your account</h1>
+        <p className="text-sm text-muted-foreground">
+          Manage your profile, orders and sign-in settings.
+        </p>
+      </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Your account</CardTitle>
+          <CardTitle>Profile</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">Name</p>
-            <p className="text-sm">{session.user.name}</p>
-          </div>
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">Email</p>
-            <p className="text-sm">{session.user.email}</p>
-          </div>
+        <CardContent>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-sm text-muted-foreground">Name</dt>
+              <dd className="font-medium break-words">{session.user.name}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted-foreground">Email</dt>
+              <dd className="font-medium break-words">{session.user.email}</dd>
+            </div>
+          </dl>
         </CardContent>
       </Card>
 
-      <p className="text-sm text-muted-foreground">
-        <Link href="/orders" className="underline hover:text-foreground">
-          View your orders
-        </Link>
-      </p>
-
-      <SignOutButton />
+      <Card>
+        <CardHeader>
+          <CardTitle>Orders</CardTitle>
+          <CardDescription>
+            Track your purchases and see past orders.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/orders"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            View your orders
+          </Link>
+        </CardContent>
+      </Card>
 
       {hasPassword ? (
         <ChangePasswordForm />
       ) : (
-        <div className="rounded-lg bg-muted p-4 text-sm text-muted-foreground">
-          You signed in with Google, so your password is managed by Google.
-          There is no password to change on this site.
-        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Password</CardTitle>
+            <CardDescription>
+              You signed in with Google, so your password is managed by Google.
+              There is no password to change on this site.
+            </CardDescription>
+          </CardHeader>
+        </Card>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Sign out</CardTitle>
+          <CardDescription>
+            Sign out of Commerce-Core on this device.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SignOutButton variant="outline" />
+        </CardContent>
+      </Card>
     </div>
   );
 }
