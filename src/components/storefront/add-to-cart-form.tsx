@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { QuantityStepper } from "@/components/storefront/quantity-stepper";
 import { useProductSelection } from "@/components/storefront/product-selection";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -114,19 +114,15 @@ export function AddToCartForm() {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3">
-      <div className="space-y-1">
-        <label htmlFor="cart-quantity" className="text-sm font-medium">
+      <div className="space-y-2">
+        <label htmlFor="cart-quantity" className="block text-sm font-medium">
           Quantity
         </label>
-        <Input
+        <QuantityStepper
           id="cart-quantity"
-          type="number"
-          min={1}
-          max={999}
           value={quantity}
-          onChange={(event) => setQuantity(event.target.value)}
+          onChange={setQuantity}
           disabled={pending}
-          className="w-24"
         />
       </div>
 

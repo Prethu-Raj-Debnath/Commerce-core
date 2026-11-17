@@ -46,7 +46,9 @@ export function VariantPicker() {
             <span className="min-w-0 space-y-1">
               <span className="block font-medium">{variant.label}</span>
               <span className="block text-sm">{formatPrice(variant.price)}</span>
-              <VariantAvailability variant={variant} />
+              {!variant.inStock || variant.lowStock ? (
+                <VariantAvailability variant={variant} />
+              ) : null}
             </span>
           </label>
         ))}
