@@ -1,0 +1,5 @@
+import { GenericPageSkeleton } from "@/components/storefront/skeletons";
+
+export default function Loading() {
+  return <GenericPageSkeleton />;
+}
