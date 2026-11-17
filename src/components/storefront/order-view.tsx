@@ -1,7 +1,7 @@
 import { Check, CheckCircle2, Clock, type LucideIcon, XCircle } from "lucide-react";
 
 import { siteConfig } from "@/lib/config/site";
-import { countries } from "@/lib/countries";
+import { getCountryName } from "@/lib/countries";
 import { cn, formatPrice } from "@/lib/utils";
 import type { OrderView } from "@/modules/orders/services/order-service";
 
@@ -89,10 +89,7 @@ export function OrderView({
   const currentStep = progressIndex(order.status);
   const line2 = order.shipping.line2?.trim() ? order.shipping.line2 : null;
   const region = order.shipping.region?.trim() ? order.shipping.region : null;
-  const countryName =
-    countries.find(
-      (country) => country.code === order.shipping.country.toUpperCase(),
-    )?.name ?? order.shipping.country;
+  const countryName = getCountryName(order.shipping.country);
   const cityLine =
     region === null
       ? `${order.shipping.city} ${order.shipping.postalCode}`

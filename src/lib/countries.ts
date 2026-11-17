@@ -255,3 +255,10 @@ export const countries: { code: string; name: string }[] = [
   { code: "ZM", name: "Zambia" },
   { code: "ZW", name: "Zimbabwe" },
 ];
+
+export function getCountryName(code: string): string {
+  return (
+    countries.find((country) => country.code === code.toUpperCase())?.name ??
+    code
+  );
+}
