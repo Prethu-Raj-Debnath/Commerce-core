@@ -13,7 +13,7 @@ type MobileMenuProps = {
 };
 
 const ACTION_BUTTON_CLASS =
-  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
  * Mobile navigation drawer. The menu button opens a native modal dialog, so

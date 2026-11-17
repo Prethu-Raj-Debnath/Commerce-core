@@ -45,7 +45,7 @@ export function ProductGallery({ productName }: ProductGalleryProps) {
                   aria-label={`Show image ${index + 1} of ${images.length}`}
                   aria-pressed={selected}
                   onClick={() => selectImage(image.id)}
-                  className={`rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                  className={`rounded-lg focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${
                     selected
                       ? "ring-2 ring-primary"
                       : "ring-1 ring-border hover:ring-foreground/40"

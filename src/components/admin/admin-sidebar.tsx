@@ -43,7 +43,7 @@ const LINK_CLASS =
   "flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 const ACTION_BUTTON_CLASS =
-  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 function isActive(pathname: string, href: string): boolean {
   // Outside the app router (e.g. static tests) the pathname context is null.

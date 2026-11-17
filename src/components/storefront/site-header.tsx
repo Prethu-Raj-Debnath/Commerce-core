@@ -12,10 +12,10 @@ import { listCategories } from "@/modules/catalog/services/category-service";
 import { listPublishedCollections } from "@/modules/catalog/services/collection-service";
 
 const ACTION_LINK_CLASS =
-  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 const NAV_LINK_CLASS =
-  "inline-block py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground";
+  "inline-block py-2.5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 rounded-md";
 
 /**
  * A decorative badge must never fail a page render, so a count failure
@@ -111,7 +111,7 @@ export async function SiteHeader() {
         aria-label="Storefront navigation"
         className="hidden border-t md:block"
       >
-        <ul className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
+        <ul className="mx-auto flex max-w-6xl items-center gap-6 overflow-x-auto -my-1 py-1 px-4 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
           {navLinks.map((link) => (
             <li key={link.href}>
               <Link href={link.href} className={NAV_LINK_CLASS}>

@@ -14,7 +14,7 @@ type AccountMenuProps = {
 };
 
 const TRIGGER_CLASS =
-  "inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex size-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 const ITEM_CLASS =
   "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium data-[highlighted]:bg-muted";

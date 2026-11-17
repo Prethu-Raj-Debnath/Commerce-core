@@ -15,7 +15,7 @@ export function ProductCard({ product }: { product: StorefrontProductCard }) {
     <li>
       <Link
         href={`/products/${product.slug}`}
-        className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group block rounded-lg focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       >
         <div className="relative aspect-square overflow-hidden rounded-xl bg-muted">
           {product.primaryImage && (

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 // Matches the Cart icon link in SiteHeader.
 const ICON_LINK_CLASS =
-  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "inline-flex size-10 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
  * Account controls for the storefront header. Reads the session on every

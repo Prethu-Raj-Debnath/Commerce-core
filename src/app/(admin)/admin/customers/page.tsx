@@ -160,7 +160,7 @@ export default async function CustomersPage({
               <li key={customer.id}>
                 <Link
                   href={`/admin/customers/${customer.id}`}
-                  className="block p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="block p-3 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <p className="font-medium text-foreground">
                     {customer.name}
