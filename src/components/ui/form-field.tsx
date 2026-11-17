@@ -26,12 +26,14 @@ export function FormField({
     <div className="grid gap-1.5">
       <div className="flex min-h-6 items-end justify-between gap-2">
         <Label htmlFor={htmlFor}>
-          {label}
-          {required && (
-            <span aria-hidden="true" className="ml-0.5 text-destructive">
-              *
-            </span>
-          )}
+          <span>
+            {label}
+            {required && (
+              <span aria-hidden="true" className="ml-0.5 text-destructive">
+                *
+              </span>
+            )}
+          </span>
         </Label>
         {counter && (
           <span
