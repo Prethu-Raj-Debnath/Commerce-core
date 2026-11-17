@@ -21,7 +21,7 @@ export function VariantPicker() {
         {variants.map((variant) => (
           <label
             key={variant.id}
-            className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${
+            className={`flex cursor-pointer items-center gap-3 rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:ring-1 has-[:checked]:ring-primary has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 ${
               variant.inStock ? "" : "cursor-not-allowed opacity-50"
             }`}
           >
