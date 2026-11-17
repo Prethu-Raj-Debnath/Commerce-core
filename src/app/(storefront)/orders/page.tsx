@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronRight, ShoppingBag } from "lucide-react";
 
+import { buttonVariants } from "@/components/ui/button";
+import { OrderStatusBadge } from "@/components/ui/status-badge";
 import { getSession } from "@/lib/auth/server";
 import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
@@ -9,7 +12,6 @@ import { formatPrice } from "@/lib/utils";
 import {
   claimGuestOrdersByEmail,
   listOrdersForUser,
-  type OrderSummary,
 } from "@/modules/orders/services/order-service";
 
 export const metadata: Metadata = {
@@ -26,14 +28,6 @@ const ORDER_HISTORY_LIMIT = 50;
 const placedFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
 });
-
-const STATUS_LABELS: Record<OrderSummary["status"], string> = {
-  pending: "Pending",
-  paid: "Paid",
-  cancelled: "Cancelled",
-  shipped: "Shipped",
-  delivered: "Delivered",
-};
 
 // The sign-in page validates this with `safeRedirectTarget` (src/lib/utils.ts),
 // the same callbackUrl convention the proxy uses when it redirects /admin.
@@ -72,36 +66,56 @@ export default async function OrdersPage() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-8 px-4 py-10 sm:px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Your orders</h1>
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight">Your orders</h1>
+        <p className="text-sm text-muted-foreground">
+          Orders appear here once payment is confirmed.
+        </p>
+      </div>
 
       {orders.length === 0 ? (
-        <div className="space-y-3">
-          <p className="text-muted-foreground">You have no orders yet.</p>
-          <Link href="/products" className="underline hover:text-foreground">
-            Continue shopping
+        <div className="space-y-3 rounded-xl border bg-card p-8 text-center">
+          <ShoppingBag
+            aria-hidden="true"
+            className="mx-auto size-8 text-muted-foreground"
+          />
+          <p className="font-medium">You have no orders yet.</p>
+          <p className="text-sm text-muted-foreground">
+            When you place an order it will appear here.
+          </p>
+          <Link href="/products" className={buttonVariants()}>
+            Start shopping
           </Link>
         </div>
       ) : (
-        <ul className="divide-y border-y">
+        <ul className="space-y-3">
           {orders.map((order) => (
             <li key={order.orderNumber}>
               <Link
                 href={`/orders/${order.orderNumber}`}
-                className="flex items-start justify-between gap-4 py-4 hover:bg-muted/50"
+                className="group block rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <div className="space-y-1">
-                  <p className="font-medium">ORD-{order.orderNumber}</p>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-semibold">ORD-{order.orderNumber}</span>
+                  <OrderStatusBadge status={order.status} />
+                </div>
+                <div className="mt-2 flex items-baseline justify-between gap-3">
                   <p className="text-sm text-muted-foreground">
                     Placed {placedFormatter.format(order.createdAt)}
                   </p>
-                </div>
-                <div className="space-y-1 text-right text-sm">
-                  <p className="font-medium">{STATUS_LABELS[order.status]}</p>
-                  <p className="text-muted-foreground">
-                    {order.itemCount}{" "}
-                    {order.itemCount === 1 ? "item" : "items"}
-                  </p>
-                  <p className="font-medium">{formatPrice(order.total)}</p>
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm text-muted-foreground">
+                      {order.itemCount}{" "}
+                      {order.itemCount === 1 ? "item" : "items"}
+                    </span>
+                    <span className="font-semibold tabular-nums">
+                      {formatPrice(order.total)}
+                    </span>
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 text-muted-foreground"
+                    />
+                  </div>
                 </div>
               </Link>
             </li>

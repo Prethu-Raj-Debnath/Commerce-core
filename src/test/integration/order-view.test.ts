@@ -328,7 +328,7 @@ describe("order viewing — presentation", () => {
     expect(pending).toContain("data-order-status-refresher");
 
     const cases = [
-      ["paid", "Thank you! Your order is confirmed."],
+      ["paid", "Order confirmed"],
       ["cancelled", "order was cancelled."],
       ["shipped", "Your order has shipped."],
       ["delivered", "Your order was delivered."],

@@ -26,7 +26,8 @@ const STATUS_PRESENTATION: Record<OrderView["status"], StatusPresentation> = {
     containerClassName: "bg-muted",
   },
   paid: {
-    title: "Thank you! Your order is confirmed.",
+    title: "Order confirmed",
+    detail: "Thank you for your order.",
     icon: CheckCircle2,
     iconClassName: "text-success",
     containerClassName: "border-success/30 bg-success/10",
