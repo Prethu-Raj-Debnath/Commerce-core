@@ -36,7 +36,7 @@ function MetricCard({ label, value, hint, href }: MetricCardProps) {
   const body = (
     <>
       <p className="text-sm font-medium text-muted-foreground">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-foreground">
+      <p className="mt-2 text-xl font-semibold tabular-nums tracking-tight text-foreground sm:text-2xl">
         {value}
       </p>
       {hint && <p className="mt-1 text-xs text-muted-foreground">{hint}</p>}
@@ -336,7 +336,7 @@ export default async function AdminDashboardPage() {
         description="Overview of your store. Sales figures cover paid, shipped and delivered orders."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <MetricCard
           label="Revenue · 30 days"
           value={formatPrice(metrics.sales.last30Days.revenue)}

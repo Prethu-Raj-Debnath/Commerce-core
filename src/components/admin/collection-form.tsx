@@ -567,7 +567,7 @@ export function CollectionForm({ initialCollection }: CollectionFormProps) {
                 <Input
                   type="search"
                   aria-label="Search products by name"
-                  placeholder="Search products by name..."
+                  placeholder="Search products"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />

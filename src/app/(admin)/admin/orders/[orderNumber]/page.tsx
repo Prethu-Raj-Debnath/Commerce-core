@@ -263,9 +263,16 @@ export default async function AdminOrderDetailPage({
   }
 
   const placed = `Placed ${dateFormatter.format(order.createdAt)} by ${order.email}`;
-  const description = order.paidAt
-    ? `${placed} · Paid ${dateFormatter.format(order.paidAt)}`
-    : placed;
+  const description = order.paidAt ? (
+    <>
+      {placed}{" "}
+      <span className="whitespace-nowrap">
+        · Paid {dateFormatter.format(order.paidAt)}
+      </span>
+    </>
+  ) : (
+    placed
+  );
 
   return (
     <div className="space-y-8">

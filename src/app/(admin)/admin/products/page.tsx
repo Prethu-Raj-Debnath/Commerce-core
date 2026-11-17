@@ -92,7 +92,7 @@ export default async function AdminProductsPage({
             method="get"
             action="/admin/products"
             role="search"
-            className="flex w-full gap-2 sm:w-auto"
+            className="flex w-full flex-nowrap items-center gap-2 sm:w-auto"
           >
             {status && <input type="hidden" name="status" value={status} />}
             <Input
@@ -101,21 +101,21 @@ export default async function AdminProductsPage({
               defaultValue={q}
               placeholder="Search products by name"
               aria-label="Search products"
-              className="sm:w-72"
+              className="min-w-0 flex-1 sm:w-72 sm:flex-none"
             />
             <Button type="submit" variant="outline">
               Search
             </Button>
-          </form>
 
-          {hasFilters && (
-            <Link
-              href="/admin/products"
-              className="text-sm text-muted-foreground hover:text-foreground"
-            >
-              Clear
-            </Link>
-          )}
+            {hasFilters && (
+              <Link
+                href="/admin/products"
+                className="text-sm text-muted-foreground hover:text-foreground"
+              >
+                Clear
+              </Link>
+            )}
+          </form>
 
           <nav aria-label="Filter products by status">
             <ul className="flex flex-wrap gap-2 text-sm">
