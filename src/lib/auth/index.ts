@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle"; // corrected path — confirmed against current docs
 import { nextCookies } from "better-auth/next-js";
+import { after } from "next/server";
 import { Resend } from "resend";
 
 import { db } from "@/lib/db/client";
@@ -33,25 +34,33 @@ function resolveEmailFrom(): string | null {
 
 function sendEmail(options: { to: string; subject: string; html: string }) {
   // Deliberately not awaited — avoids timing-attack surface on auth endpoints.
-  // On Vercel/serverless, wrap in `after()` (Next 15) or platform waitUntil
-  // if emails are getting dropped before the response completes.
+  // Scheduled with `after()` so serverless runtimes finish the send after the
+  // response; `after()` throws outside a request scope, so fall back to firing
+  // the task without awaiting it.
   const from = resolveEmailFrom();
   if (!from) {
     return;
   }
 
-  resend.emails
-    .send({ from, ...options })
-    .then((result) => {
-      if (result.error !== null) {
-        console.error("Failed to send email:", { name: result.error.name });
-      }
-    })
-    .catch((err) => {
-      console.error("Failed to send email:", {
-        name: err instanceof Error ? err.name : typeof err,
+  const task = () =>
+    resend.emails
+      .send({ from, ...options })
+      .then((result) => {
+        if (result.error !== null) {
+          console.error("Failed to send email:", { name: result.error.name });
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to send email:", {
+          name: err instanceof Error ? err.name : typeof err,
+        });
       });
-    });
+
+  try {
+    after(task);
+  } catch {
+    void task();
+  }
 }
 
 export const auth = betterAuth({
