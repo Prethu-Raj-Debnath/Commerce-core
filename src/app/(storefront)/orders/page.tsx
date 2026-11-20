@@ -27,6 +27,7 @@ const ORDER_HISTORY_LIMIT = 50;
 
 const placedFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
+  timeZone: siteConfig.timeZone,
 });
 
 // The sign-in page validates this with `safeRedirectTarget` (src/lib/utils.ts),

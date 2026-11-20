@@ -7,6 +7,7 @@ import type { OrderView } from "@/modules/orders/services/order-service";
 
 const placedFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
+  timeZone: siteConfig.timeZone,
 });
 
 type StatusPresentation = {

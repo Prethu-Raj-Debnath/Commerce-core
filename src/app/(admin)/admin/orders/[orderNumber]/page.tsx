@@ -28,6 +28,7 @@ export const dynamic = "force-dynamic";
 
 const dateFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
+  timeZone: siteConfig.timeZone,
 });
 
 const PAYMENT_STATUS_LABELS: Record<string, string> = {

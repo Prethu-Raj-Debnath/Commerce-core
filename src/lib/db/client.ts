@@ -13,6 +13,10 @@ if (!connectionString) {
   throw new Error("NEON_DATABASE_URL is not configured.");
 }
 
-const pool = new Pool({ connectionString });
+const pool = new Pool({ connectionString, connectionTimeoutMillis: 15_000 });
+
+pool.on("error", (error: Error) => {
+  console.error("Database pool error.", { name: error.name });
+});
 
 export const db = drizzle({ client: pool, schema });

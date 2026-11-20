@@ -1860,3 +1860,42 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   who keeps neither the link nor access to the email address still has no
   recovery path.
 - **Status:** accepted
+
+---
+
+## DEC-055: Production hardening: server-only APP_URL, display timezone, startup configuration check
+
+- **Date:** 2026-11-19
+- **Context:** Production runs on Vercel, whose runtime clock is UTC and whose
+  default host is the project's `*.vercel.app` domain. Absolute URLs, displayed
+  dates, and configuration failures must not depend on those defaults.
+- **Chosen:**
+  - `siteConfig.url` resolves `APP_URL` first, then `NEXT_PUBLIC_APP_URL`,
+    then `http://localhost:3000`, and strips trailing slashes. `APP_URL` is
+    server-only; `siteConfig.url` must only be used in server code.
+    `NEXT_PUBLIC_APP_URL` remains as a fallback for older local setups.
+  - `siteConfig.timeZone` is `Asia/Dhaka`, and every display
+    `Intl.DateTimeFormat` sets it explicitly. Analytics bucketing (DEC-048) is
+    unchanged.
+  - `findEnvProblems` checks required variables and shape (https URLs with a
+    shared origin, secret length, Stripe prefixes) without ever including a
+    value. `src/instrumentation.ts` runs it only in a Vercel production
+    runtime, outside the build phase, and throws on failure.
+  - `next.config.ts` adds a temporary redirect from `REDIRECT_FROM_HOST` to
+    `APP_URL` when both are set. API routes (including the Stripe webhook),
+    `/_next` assets, and `/.well-known` are excluded so a redirected POST
+    cannot break webhook delivery.
+  - The database client sets a 15-second connection timeout and logs only a
+    pool error's name.
+- **Rejected alternatives:**
+  - Requiring `NEXT_PUBLIC_APP_URL` for absolute URLs — it exposes the origin
+    to the browser and cannot safely hold environment-specific hosts.
+  - Formatting dates in the runtime's local timezone — Vercel is UTC.
+  - Blocking local production builds on the configuration check — only Vercel
+    production traffic must fail fast.
+  - Logging the pool error message or connection string — it can contain
+    credentials.
+- **Implications:** Deployments must set `APP_URL` to an https URL on the same
+  origin as `BETTER_AUTH_URL`. Existing `NEXT_PUBLIC_APP_URL`-only local setups
+  keep working. Any new displayed date must set `timeZone` explicitly.
+- **Status:** accepted

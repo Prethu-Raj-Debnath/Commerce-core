@@ -14,8 +14,23 @@ export const siteConfig = {
   social: [{
     label:"fblabel",href:"www.facebook.com"
   }] as ReadonlyArray<{ label: string; href: string }>,
-  /** Public base URL (DEC-004 canonical URLs / sitemap build on this). */
-  url: process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000",
+  /**
+   * Public base URL (DEC-004 canonical URLs / sitemap build on this).
+   * APP_URL is server-only (not exposed to the browser); NEXT_PUBLIC_APP_URL
+   * stays as a fallback for older local setups. siteConfig.url must only be
+   * used in server code.
+   */
+  url: (
+    process.env.APP_URL ??
+    process.env.NEXT_PUBLIC_APP_URL ??
+    "http://localhost:3000"
+  ).replace(/\/+$/, ""),
+  /**
+   * Display timezone for all dates. Vercel runs in UTC, so dates must be
+   * formatted explicitly in the store's timezone. Analytics bucketing
+   * (DEC-048) is unchanged.
+   */
+  timeZone: "Asia/Dhaka",
   /** Visual theme: atelier | botanical | cobalt | obsidian. */
   theme: "atelier",
   currency: {

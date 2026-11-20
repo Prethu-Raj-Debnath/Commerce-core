@@ -23,6 +23,7 @@ export const dynamic = "force-dynamic";
 
 const placedFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
+  timeZone: siteConfig.timeZone,
 });
 
 function formatStatusLabel(status: string): string {

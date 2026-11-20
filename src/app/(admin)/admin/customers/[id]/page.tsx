@@ -22,6 +22,7 @@ export const dynamic = "force-dynamic";
 
 const dateFormatter = new Intl.DateTimeFormat(siteConfig.currency.locale, {
   dateStyle: "medium",
+  timeZone: siteConfig.timeZone,
 });
 
 const UUID_PATTERN =
