@@ -12,8 +12,18 @@ export const siteConfig = {
   /** Fill these in; empty values are hidden in the footer. */
   supportEmail: "prethuraj2002@gmail.com",
   social: [{
-    label:"fblabel",href:"www.facebook.com"
-  }] as ReadonlyArray<{ label: string; href: string }>,
+    label:"Facebook",href:"https://www.facebook.com/prethu.raj.debnath/"
+  },
+{
+  label:"X",href:"https://x.com/R85902Raj"
+},
+{
+  label:"Github",href:"https://github.com/Prethu-Raj-Debnath"
+},
+{
+  label:"Likedin",href:"https://www.linkedin.com/in/prethu-raj-debnath-7a7961290/"
+}
+] as ReadonlyArray<{ label: string; href: string }>,
   /**
    * Public base URL (DEC-004 canonical URLs / sitemap build on this).
    * APP_URL is server-only (not exposed to the browser); NEXT_PUBLIC_APP_URL
