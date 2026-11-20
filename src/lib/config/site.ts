@@ -21,7 +21,7 @@ export const siteConfig = {
   label:"Github",href:"https://github.com/Prethu-Raj-Debnath"
 },
 {
-  label:"Likedin",href:"https://www.linkedin.com/in/prethu-raj-debnath-7a7961290/"
+  label:"LinkedIn",href:"https://www.linkedin.com/in/prethu-raj-debnath-7a7961290/"
 }
 ] as ReadonlyArray<{ label: string; href: string }>,
   /**
