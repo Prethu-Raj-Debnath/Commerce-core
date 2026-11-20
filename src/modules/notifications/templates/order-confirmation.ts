@@ -5,6 +5,12 @@
  * receives everything it needs as input from Checkout, so this file owns the
  * data shape the caller must provide rather than importing Orders' types.
  */
+import {
+  escapeHtml,
+  renderEmailButton,
+  renderEmailLayout,
+  renderFallbackLink,
+} from "./layout";
 
 export type OrderConfirmationItem = {
   productName: string;
@@ -43,19 +49,6 @@ export type RenderedOrderConfirmation = {
   text: string;
 };
 
-/**
- * Escape every dynamic value that reaches the HTML. Customer- and
- * catalog-supplied strings are untrusted; the text body stays plain.
- */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 /** Deterministic UTC formatting — never locale-dependent. */
 function formatPlacedAt(date: Date): string {
   return `${date.toISOString().slice(0, 16).replace("T", " ")} UTC`;
@@ -86,19 +79,21 @@ export function renderOrderConfirmation(
   const subject = `Order ${orderLabel} confirmed`;
   const placedAt = formatPlacedAt(data.createdAt);
   const addressLines = shippingLines(data.shipping);
-  const orderUrl = escapeHtml(data.orderUrl);
 
   const itemRowsHtml = data.items
-    .map((item) => {
-      const option = isPresent(item.optionLabel)
-        ? `<div>${escapeHtml(item.optionLabel)}</div>`
+    .map((item, index) => {
+      const optionHtml = isPresent(item.optionLabel)
+        ? `<div style="margin-top:2px;font-size:13px;line-height:18px;color:#71717a;">${escapeHtml(item.optionLabel)}</div>`
         : "";
+      const borderTop = index === 0 ? "" : "border-top:1px solid #f4f4f5;";
       return [
         "<tr>",
-        `<td>${escapeHtml(item.productName)}${option}</td>`,
-        `<td>${item.quantity}</td>`,
-        `<td>${escapeHtml(data.formatMoney(item.unitPrice))}</td>`,
-        `<td>${escapeHtml(data.formatMoney(item.lineTotal))}</td>`,
+        `<td valign="top" style="padding:14px 12px 14px 0;${borderTop}">`,
+        `<div style="font-size:14px;line-height:20px;font-weight:600;color:#18181b;">${escapeHtml(item.productName)}</div>`,
+        optionHtml,
+        `<div style="margin-top:4px;font-size:12px;line-height:18px;color:#71717a;">Qty ${item.quantity} &times; ${escapeHtml(data.formatMoney(item.unitPrice))}</div>`,
+        "</td>",
+        `<td valign="top" align="right" style="padding:14px 0;white-space:nowrap;font-size:14px;line-height:20px;font-weight:600;color:#18181b;font-variant-numeric:tabular-nums;${borderTop}">${escapeHtml(data.formatMoney(item.lineTotal))}</td>`,
         "</tr>",
       ].join("");
     })
@@ -118,29 +113,57 @@ export function renderOrderConfirmation(
     })
     .join("\n");
 
-  const html = [
-    "<!doctype html>",
-    "<html>",
-    "<body>",
-    "<h1>Thank you for your order</h1>",
-    `<p>Order ${escapeHtml(orderLabel)} has been confirmed.</p>`,
-    `<p>Placed on ${escapeHtml(placedAt)}.</p>`,
-    "<h2>Items</h2>",
-    "<table>",
-    "<thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Line total</th></tr></thead>",
+  const bodyHtml = [
+    // Order metadata strip
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#fafafa;border:1px solid #e4e4e7;border-radius:10px;margin-bottom:24px;">',
+    "<tr>",
+    '<td style="padding:14px 16px;">',
+    `<div style="font-size:12px;line-height:16px;color:#71717a;text-transform:uppercase;letter-spacing:0.05em;">Order number</div>`,
+    `<div style="margin-top:2px;font-size:15px;line-height:22px;font-weight:700;color:#18181b;">${escapeHtml(orderLabel)}</div>`,
+    `<div style="margin-top:4px;font-size:12px;line-height:18px;color:#71717a;">Placed on ${escapeHtml(placedAt)}</div>`,
+    "</td>",
+    "</tr>",
+    "</table>",
+
+    // Items section
+    '<h2 style="margin:0 0 8px 0;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#71717a;">Items</h2>',
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-top:1px solid #e4e4e7;border-bottom:1px solid #e4e4e7;">',
     `<tbody>${itemRowsHtml}</tbody>`,
     "</table>",
-    `<p>Subtotal: ${escapeHtml(data.formatMoney(data.subtotal))}</p>`,
-    `<p>Shipping: ${escapeHtml(data.formatMoney(data.shippingTotal))}</p>`,
-    `<p><strong>Total: ${escapeHtml(data.formatMoney(data.total))}</strong></p>`,
-    "<h2>Shipping address</h2>",
-    `<p>${addressLines.map(escapeHtml).join("<br>")}</p>`,
-    `<p>This confirmation was sent to ${escapeHtml(data.email)}.</p>`,
-    `<p><a href="${orderUrl}">View your order</a></p>`,
-    `<p>Or open this link: ${orderUrl}</p>`,
-    "</body>",
-    "</html>",
+
+    // Totals
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin-top:16px;margin-bottom:24px;">',
+    "<tr>",
+    '<td style="padding:4px 0;font-size:14px;line-height:20px;color:#52525b;">Subtotal</td>',
+    `<td align="right" style="padding:4px 0;font-size:14px;line-height:20px;color:#18181b;font-variant-numeric:tabular-nums;">${escapeHtml(data.formatMoney(data.subtotal))}</td>`,
+    "</tr>",
+    "<tr>",
+    '<td style="padding:4px 0;font-size:14px;line-height:20px;color:#52525b;">Shipping</td>',
+    `<td align="right" style="padding:4px 0;font-size:14px;line-height:20px;color:#18181b;font-variant-numeric:tabular-nums;">${escapeHtml(data.formatMoney(data.shippingTotal))}</td>`,
+    "</tr>",
+    "<tr>",
+    '<td style="padding:12px 0 0 0;border-top:1px solid #e4e4e7;font-size:15px;line-height:22px;font-weight:700;color:#18181b;">Total</td>',
+    `<td align="right" style="padding:12px 0 0 0;border-top:1px solid #e4e4e7;font-size:16px;line-height:22px;font-weight:700;color:#18181b;font-variant-numeric:tabular-nums;">${escapeHtml(data.formatMoney(data.total))}</td>`,
+    "</tr>",
+    "</table>",
+
+    // Shipping address
+    '<h2 style="margin:0 0 8px 0;font-size:13px;line-height:18px;font-weight:600;letter-spacing:0.05em;text-transform:uppercase;color:#71717a;">Shipping address</h2>',
+    `<p style="margin:0 0 24px 0;padding:14px 16px;background-color:#fafafa;border:1px solid #e4e4e7;border-radius:10px;font-size:14px;line-height:22px;color:#27272a;">${addressLines.map(escapeHtml).join("<br>")}</p>`,
+
+    // CTA + fallback link
+    renderEmailButton("View your order", data.orderUrl),
+    renderFallbackLink(data.orderUrl, "Or open this link:"),
   ].join("\n");
+
+  const html = renderEmailLayout({
+    preheader: `Order ${orderLabel} confirmed — total ${data.formatMoney(data.total)}.`,
+    badge: "Order confirmed",
+    heading: "Thank you for your order",
+    lead: `We received your payment and your order ${orderLabel} is confirmed.`,
+    bodyHtml,
+    footerNote: `This confirmation was sent to ${data.email}.`,
+  });
 
   const text = [
     "Thank you for your order.",

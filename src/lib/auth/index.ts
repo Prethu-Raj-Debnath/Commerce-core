@@ -6,6 +6,10 @@ import { Resend } from "resend";
 
 import { db } from "@/lib/db/client";
 import * as schema from "@/lib/db/schema";
+import {
+  renderResetPasswordEmail,
+  renderVerifyEmail,
+} from "@/modules/notifications/templates/auth-emails";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -32,7 +36,12 @@ function resolveEmailFrom(): string | null {
   return "onboarding@resend.dev";
 }
 
-function sendEmail(options: { to: string; subject: string; html: string }) {
+function sendEmail(options: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}) {
   // Deliberately not awaited — avoids timing-attack surface on auth endpoints.
   // Scheduled with `after()` so serverless runtimes finish the send after the
   // response; `after()` throws outside a request scope, so fall back to firing
@@ -122,10 +131,12 @@ export const auth = betterAuth({
     requireEmailVerification: true, // DEC-023
     revokeSessionsOnPasswordReset: true, // DEC-023
     sendResetPassword: async ({ user, url }) => {
+      const rendered = renderResetPasswordEmail(url);
       sendEmail({
         to: user.email,
-        subject: "Reset your password",
-        html: `<p><a href="${url}">Reset your password</a></p>`,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
       });
     },
   },
@@ -134,10 +145,12 @@ export const auth = betterAuth({
     sendOnSignUp: true, // DEC-023
     autoSignInAfterVerification: true, // DEC-023
     sendVerificationEmail: async ({ user, url }) => {
+      const rendered = renderVerifyEmail(url);
       sendEmail({
         to: user.email,
-        subject: "Verify your email",
-        html: `<p><a href="${url}">Verify your email</a></p>`,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
       });
     },
   },

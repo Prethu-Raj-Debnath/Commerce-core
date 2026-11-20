@@ -5,6 +5,12 @@
  * receives everything it needs as input from the route handler, so this file
  * owns the data shape rather than importing Orders' types.
  */
+import {
+  escapeHtml,
+  renderEmailButton,
+  renderEmailLayout,
+  renderFallbackLink,
+} from "./layout";
 
 export type OrderLinkData = {
   orderNumber: number;
@@ -18,33 +24,24 @@ export type RenderedOrderLink = {
   text: string;
 };
 
-/** Escape every dynamic value that reaches the HTML. */
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 export function renderOrderLink(data: OrderLinkData): RenderedOrderLink {
   const orderLabel = `ORD-${data.orderNumber}`;
   const subject = `Your order ${orderLabel} link`;
-  const orderUrl = escapeHtml(data.orderUrl);
 
-  const html = [
-    "<!doctype html>",
-    "<html>",
-    "<body>",
-    "<h1>Your order link</h1>",
-    `<p>You requested a new link to order ${escapeHtml(orderLabel)}.</p>`,
-    `<p><a href="${orderUrl}">View your order</a></p>`,
-    `<p>Or open this link: ${orderUrl}</p>`,
-    "<p>If you did not request this, you can ignore this email.</p>",
-    "</body>",
-    "</html>",
+  const bodyHtml = [
+    `<p style="margin:0 0 8px 0;font-size:15px;line-height:24px;color:#27272a;">Use the button below to view the status and details of order <strong>${escapeHtml(orderLabel)}</strong>.</p>`,
+    renderEmailButton("View your order", data.orderUrl),
+    renderFallbackLink(data.orderUrl, "Or open this link:"),
   ].join("\n");
+
+  const html = renderEmailLayout({
+    preheader: `Here is your requested access link for order ${orderLabel}.`,
+    badge: "Order access",
+    heading: "Your order link",
+    lead: `You requested a new link to order ${orderLabel}.`,
+    bodyHtml,
+    footerNote: "If you did not request this, you can safely ignore this email.",
+  });
 
   const text = [
     "Your order link",
