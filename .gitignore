@@ -42,3 +42,6 @@ docs/issues.md
 
 # Windows redirect artifact
 /nul
+
+# Local seed images (never commit)
+seed-images/

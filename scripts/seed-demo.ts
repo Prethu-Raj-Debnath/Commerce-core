@@ -24,6 +24,7 @@ import {
   type DemoProduct,
   type DummyProduct,
 } from "./demo-catalog";
+import { assertSafeEnvironment, SeedError } from "./seed-common";
 
 const DUMMYJSON_PRODUCTS_URL = "https://dummyjson.com/products?limit=100";
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -58,43 +59,6 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 type Outcome = "created" | "skipped" | "unpublished" | "failed";
 
 type Counts = Record<Outcome, number>;
-
-/**
- * A failure whose message is safe to print. Arbitrary errors (database,
- * Cloudinary, network internals) may carry connection details, so only this
- * class's messages reach the console at the top level.
- */
-class SeedError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "SeedError";
-  }
-}
-
-/**
- * Never print connection strings, hosts, keys, or emails. These guards only
- * ever produce fixed messages.
- */
-function assertSafeEnvironment(): void {
-  if (process.env.NODE_ENV === "production") {
-    throw new SeedError(
-      "Refusing to run the demo catalog seed with NODE_ENV=production.",
-    );
-  }
-
-  const activeDatabase = process.env.NEON_DATABASE_URL;
-  const testDatabase = process.env.TEST_DATABASE_URL;
-
-  if (
-    activeDatabase !== undefined &&
-    testDatabase !== undefined &&
-    activeDatabase === testDatabase
-  ) {
-    throw new SeedError(
-      "Refusing to run the demo catalog seed against the test database.",
-    );
-  }
-}
 
 async function fetchDemoProducts(): Promise<DummyProduct[]> {
   let response: Response;

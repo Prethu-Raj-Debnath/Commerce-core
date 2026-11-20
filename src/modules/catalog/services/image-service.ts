@@ -188,6 +188,50 @@ export async function addDirectProductImage(
   };
 }
 
+/**
+ * Server/seed-only helper to attach a pre-uploaded seed asset under
+ * `commerce-core/seed/` to a product. Kept separate from
+ * `addDirectProductImage` so the browser-upload per-product prefix boundary
+ * stays intact for HTTP routes.
+ */
+export async function attachSeedProductImage(
+  productId: string,
+  image: DirectProductImage,
+): Promise<ProductImage> {
+  const seedPrefix = "commerce-core/seed/";
+  if (!image.publicId.startsWith(seedPrefix)) {
+    throw new BadRequestError("Seed image public ID must start with commerce-core/seed/.");
+  }
+
+  await assertProductExists(productId);
+
+  const [{ maxOrder }] = await db
+    .select({
+      maxOrder: sql<number>`coalesce(max(${productImages.sort_order}), -1)`,
+    })
+    .from(productImages)
+    .where(eq(productImages.product_id, productId));
+
+  const [row] = await db
+    .insert(productImages)
+    .values({
+      product_id: productId,
+      cloudinary_public_id: image.publicId,
+      url: image.url,
+      alt_text: image.altText ?? null,
+      sort_order: Number(maxOrder) + 1,
+    })
+    .returning();
+
+  return {
+    id: row.id,
+    productId: row.product_id,
+    url: row.url,
+    altText: row.alt_text,
+    sortOrder: row.sort_order,
+  };
+}
+
 export async function deleteProductImage(imageId: string): Promise<void> {
   const [row] = await db
     .select()
