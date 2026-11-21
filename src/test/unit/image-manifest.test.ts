@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildPublicId,
+  DEV_HERO_PUBLIC_ID,
   HERO_PUBLIC_ID,
+  heroPublicIdFor,
   isImageFile,
+  manifestFilenameFor,
   mergeManifest,
   sortImageFiles,
   type Manifest,
@@ -44,9 +47,14 @@ describe("image-manifest helpers", () => {
     ).toEqual(["1.png", "2.jpg", "10.png", "a.jpg", "z.webp"]);
   });
 
-  it("builds deterministic Cloudinary public IDs", () => {
+  it("builds deterministic Cloudinary public IDs for prod and dev", () => {
     expect(buildPublicId("bolt-buddy", 1)).toBe("commerce-core/seed/bolt-buddy/1");
+    expect(buildPublicId("bolt-buddy", 1, "dev")).toBe("commerce-core/seed-dev/bolt-buddy/1");
     expect(HERO_PUBLIC_ID).toBe("commerce-core/homepage/seed-hero");
+    expect(heroPublicIdFor("prod")).toBe(HERO_PUBLIC_ID);
+    expect(heroPublicIdFor("dev")).toBe(DEV_HERO_PUBLIC_ID);
+    expect(manifestFilenameFor("prod")).toBe("image-manifest.json");
+    expect(manifestFilenameFor("dev")).toBe("image-manifest.dev.json");
   });
 
   it("merges manifest entries, keeping untouched ones, replacing matches, and sorting", () => {

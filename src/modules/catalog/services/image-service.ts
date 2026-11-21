@@ -190,17 +190,21 @@ export async function addDirectProductImage(
 
 /**
  * Server/seed-only helper to attach a pre-uploaded seed asset under
- * `commerce-core/seed/` to a product. Kept separate from
- * `addDirectProductImage` so the browser-upload per-product prefix boundary
- * stays intact for HTTP routes.
+ * `commerce-core/seed/` (prod) or `commerce-core/seed-dev/` (dev) to a
+ * product. Kept separate from `addDirectProductImage` so the browser-upload
+ * per-product prefix boundary stays intact for HTTP routes.
  */
 export async function attachSeedProductImage(
   productId: string,
   image: DirectProductImage,
 ): Promise<ProductImage> {
-  const seedPrefix = "commerce-core/seed/";
-  if (!image.publicId.startsWith(seedPrefix)) {
-    throw new BadRequestError("Seed image public ID must start with commerce-core/seed/.");
+  const isSeedAsset =
+    image.publicId.startsWith("commerce-core/seed/") ||
+    image.publicId.startsWith("commerce-core/seed-dev/");
+  if (!isSeedAsset) {
+    throw new BadRequestError(
+      "Seed image public ID must start with commerce-core/seed/ or commerce-core/seed-dev/.",
+    );
   }
 
   await assertProductExists(productId);

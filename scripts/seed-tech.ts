@@ -26,7 +26,12 @@ import * as variantService from "@/modules/catalog/services/variant-service";
 import * as homepageService from "@/modules/content/services/homepage-service";
 import * as inventoryService from "@/modules/inventory/service";
 
-import type { Manifest, ManifestImage } from "./image-manifest";
+import {
+  manifestFilenameFor,
+  type Manifest,
+  type ManifestImage,
+  type SeedEnv,
+} from "./image-manifest";
 import { assertSafeEnvironment, SeedError } from "./seed-common";
 import {
   altTextFor,
@@ -38,7 +43,11 @@ import {
   type TechProductDefinition,
 } from "./tech-catalog";
 
-const MANIFEST_PATH = path.resolve("scripts/data/image-manifest.json");
+function resolveSeedEnv(): SeedEnv {
+  const idx = process.argv.indexOf("--env");
+  const value = idx >= 0 ? process.argv[idx + 1] : undefined;
+  return value === "dev" ? "dev" : "prod";
+}
 
 type Outcome = "created" | "skipped" | "unpublished" | "failed";
 
@@ -54,13 +63,17 @@ type Summary = {
   heroUpdated: boolean;
 };
 
-async function readManifest(): Promise<Manifest> {
+async function readManifest(env: SeedEnv): Promise<Manifest> {
+  const filename = manifestFilenameFor(env);
+  const manifestPath = path.resolve("scripts/data", filename);
+  const uploadCmd = env === "dev" ? "pnpm seed:upload:dev" : "pnpm seed:upload";
+
   let raw: string;
   try {
-    raw = await fs.readFile(MANIFEST_PATH, "utf8");
+    raw = await fs.readFile(manifestPath, "utf8");
   } catch {
     throw new SeedError(
-      "Missing scripts/data/image-manifest.json. Run `pnpm seed:upload` first.",
+      `Missing scripts/data/${filename}. Run \`${uploadCmd}\` first.`,
     );
   }
 
@@ -68,13 +81,13 @@ async function readManifest(): Promise<Manifest> {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    throw new SeedError("scripts/data/image-manifest.json is not valid JSON.");
+    throw new SeedError(`scripts/data/${filename} is not valid JSON.`);
   }
 
   const manifest = parsed as Partial<Manifest>;
   if (manifest.version !== 1 || !Array.isArray(manifest.images)) {
     throw new SeedError(
-      "scripts/data/image-manifest.json does not match manifest version 1.",
+      `scripts/data/${filename} does not match manifest version 1.`,
     );
   }
 
@@ -347,11 +360,12 @@ async function main(): Promise<void> {
   assertSafeEnvironment();
 
   const dryRun = process.argv.includes("--dry-run");
+  const env = resolveSeedEnv();
   if (dryRun) {
     console.info("Running tech-store seed in --dry-run mode (no writes).");
   }
 
-  const manifest = await readManifest();
+  const manifest = await readManifest(env);
   const imagesBySlug = groupImagesBySlug(manifest.images);
 
   const summary: Summary = {

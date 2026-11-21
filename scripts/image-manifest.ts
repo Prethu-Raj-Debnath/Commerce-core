@@ -7,11 +7,22 @@ import { isImageFile, sortImageFiles } from "./tech-catalog";
 
 export { isImageFile, sortImageFiles };
 
+export type SeedEnv = "prod" | "dev";
+
 /**
  * Matches `HERO_IMAGE_PUBLIC_ID_PREFIX` (`commerce-core/homepage/`) in
  * `src/modules/content/validation.ts` so `updateHomepageContent` accepts it.
  */
 export const HERO_PUBLIC_ID = "commerce-core/homepage/seed-hero";
+export const DEV_HERO_PUBLIC_ID = "commerce-core/homepage/dev-hero";
+
+export function heroPublicIdFor(env: SeedEnv = "prod"): string {
+  return env === "dev" ? DEV_HERO_PUBLIC_ID : HERO_PUBLIC_ID;
+}
+
+export function manifestFilenameFor(env: SeedEnv = "prod"): string {
+  return env === "dev" ? "image-manifest.dev.json" : "image-manifest.json";
+}
 
 export type ManifestHero = {
   publicId: string;
@@ -35,8 +46,13 @@ export type Manifest = {
   hero: ManifestHero | null;
 };
 
-export function buildPublicId(slug: string, order: number): string {
-  return `commerce-core/seed/${slug}/${order}`;
+export function buildPublicId(
+  slug: string,
+  order: number,
+  env: SeedEnv = "prod",
+): string {
+  const folder = env === "dev" ? "seed-dev" : "seed";
+  return `commerce-core/${folder}/${slug}/${order}`;
 }
 
 /**

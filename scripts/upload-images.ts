@@ -13,28 +13,35 @@ import { getCloudinary } from "@/lib/cloudinary/client";
 
 import {
   buildPublicId,
-  HERO_PUBLIC_ID,
+  heroPublicIdFor,
+  manifestFilenameFor,
   mergeManifest,
   sortImageFiles,
   type Manifest,
   type ManifestHero,
   type ManifestImage,
+  type SeedEnv,
 } from "./image-manifest";
 
 const SEED_IMAGES_DIR = path.resolve("seed-images");
-const MANIFEST_PATH = path.resolve("scripts/data/image-manifest.json");
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_IMAGES_PER_PRODUCT = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const HERO_CANDIDATES = ["hero.jpg", "hero.jpeg", "hero.png", "hero.webp"];
 
+function resolveSeedEnv(): SeedEnv {
+  const idx = process.argv.indexOf("--env");
+  const value = idx >= 0 ? process.argv[idx + 1] : undefined;
+  return value === "dev" ? "dev" : "prod";
+}
+
 function sha256Of(buffer: Buffer): string {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
-async function readExistingManifest(): Promise<Manifest | null> {
+async function readExistingManifest(manifestPath: string): Promise<Manifest | null> {
   try {
-    const raw = await fs.readFile(MANIFEST_PATH, "utf8");
+    const raw = await fs.readFile(manifestPath, "utf8");
     const parsed = JSON.parse(raw) as Manifest;
     if (parsed && parsed.version === 1 && Array.isArray(parsed.images)) {
       return parsed;
@@ -103,11 +110,14 @@ async function findLocalHeroPath(): Promise<string | null> {
 
 async function main(): Promise<void> {
   const force = process.argv.includes("--force");
+  const env = resolveSeedEnv();
+  const manifestPath = path.resolve("scripts/data", manifestFilenameFor(env));
+  const heroPublicId = heroPublicIdFor(env);
 
   // Validate Cloudinary credentials up front (never print values).
   getCloudinary();
 
-  const previous = await readExistingManifest();
+  const previous = await readExistingManifest(manifestPath);
   const prevByKey = new Map(
     (previous?.images ?? []).map((img) => [`${img.slug}:${img.order}`, img]),
   );
@@ -168,7 +178,7 @@ async function main(): Promise<void> {
       }
 
       try {
-        const res = await uploadBuffer(buffer, buildPublicId(slug, order));
+        const res = await uploadBuffer(buffer, buildPublicId(slug, order, env));
         uploadedEntries.push({
           slug,
           order,
@@ -200,14 +210,14 @@ async function main(): Promise<void> {
       if (
         !force &&
         hero &&
-        hero.publicId === HERO_PUBLIC_ID &&
+        hero.publicId === heroPublicId &&
         hero.sha256 === sha256
       ) {
         console.info("skipped (unchanged): hero");
         skippedCount += 1;
       } else {
         try {
-          const res = await uploadBuffer(buffer, HERO_PUBLIC_ID);
+          const res = await uploadBuffer(buffer, heroPublicId);
           hero = {
             publicId: res.publicId,
             url: res.url,
@@ -238,9 +248,9 @@ async function main(): Promise<void> {
   }
 
   const merged = mergeManifest(previous, uploadedEntries, hero);
-  await fs.mkdir(path.dirname(MANIFEST_PATH), { recursive: true });
+  await fs.mkdir(path.dirname(manifestPath), { recursive: true });
   await fs.writeFile(
-    MANIFEST_PATH,
+    manifestPath,
     `${JSON.stringify(merged, null, 2)}\n`,
     "utf8",
   );
