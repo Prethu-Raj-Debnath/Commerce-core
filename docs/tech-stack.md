@@ -42,7 +42,7 @@ supersedes them.
 |---|---|
 | MongoDB | PostgreSQL is the single database. No dual-database requirement exists. |
 | Express.js / Fastify | Next.js Route Handlers serve as the API layer. A separate backend framework adds operational overhead with no benefit for a modular monolith. |
-| Redis | Not part of the Core Release. Will be introduced post-Core as an engineering enhancement for caching, rate limiting, and background jobs if justified by measured bottlenecks. |
+| Redis | Upstash Redis backs distributed rate limiting (DEC-056). Redis caching, session storage, and background jobs remain out of scope for Version 1 (DEC-013). |
 | Elasticsearch / Meilisearch / Algolia | PostgreSQL Full-Text Search covers V1 search requirements. A dedicated search engine is a Version 2 consideration. |
 | Multi-provider payment abstraction | Stripe only for V1 (see DEC-002). |
 

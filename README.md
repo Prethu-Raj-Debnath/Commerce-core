@@ -7,17 +7,18 @@ with PostgreSQL as its single database.
 Phases A (Foundation), B (Storefront), C (Commerce), and D (Admin) are
 implemented, and Enhancement Backlog Stage 1 is implemented (storefront product
 sorting, collections, homepage content management, basic admin analytics —
-DEC-043 to DEC-048). What remains: Enhancement Backlog option filters
-(pending) and Stage 2 items deferred (rate limiting, Redis caching, media
-management UI, wishlist, coupons). Product scope, architecture, and accepted
-decisions are documented in [`docs/`](docs/).
+DEC-043 to DEC-048). Distributed rate limiting is also implemented as a
+security requirement (Upstash Redis — DEC-056). What remains: Enhancement
+Backlog option filters (pending) and Stage 2 items deferred (Redis caching,
+media management UI, wishlist, coupons). Product scope, architecture, and
+accepted decisions are documented in [`docs/`](docs/).
 
 ## Local development
 
 ### Prerequisites
 
-- Node.js 20 or later
-- pnpm 10 or later
+- Node.js 22 or later
+- pnpm 11 or later
 
 ### Start the application
 
@@ -45,6 +46,19 @@ Restart the server after editing `.env.local`.
 
 Resend's sandbox sender `onboarding@resend.dev` delivers only to the Resend
 account's own address.
+
+## Rate limiting
+
+Public mutation endpoints are protected by per-IP sliding-window limits
+(DEC-056): checkout `5/60s`, cart writes `30/60s`, order-link resend `5/15m`,
+and auth POST requests `10/60s`. Exceeding a limit returns `429 RATE_LIMITED`
+with a `Retry-After` header.
+
+Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` together to enforce
+distributed limits in production. Without both values — as in local
+development and CI, where they are optional — the limiter uses a bounded,
+per-process in-memory window, so limits are not shared across instances.
+Automated tests bypass rate limiting unless `RATE_LIMIT_FORCE_ENABLE=1`.
 
 ## Commands
 

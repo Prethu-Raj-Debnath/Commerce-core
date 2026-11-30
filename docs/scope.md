@@ -71,7 +71,7 @@ Postponed intentionally. Do not start until Phases A–D are deployed and workin
 * Coupons and discounts (percentage, fixed amount, expiry, usage limits) — deferred: complexity.
 * Wishlist — deferred: low priority.
 * Media management UI (vs. direct Cloudinary usage) — deferred: not critical for now.
-* Redis-based caching and rate limiting — deferred: extra infrastructure/dependency (DEC-013).
+* Redis-based caching — deferred: extra infrastructure/dependency (DEC-013). Rate limiting is implemented separately with Upstash Redis (DEC-056).
 
 ---
 

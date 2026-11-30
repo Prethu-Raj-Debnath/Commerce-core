@@ -352,7 +352,10 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   database. This keeps deployment simple (PostgreSQL only + external
   services) and avoids operational complexity until a measurable need
   exists.
-- **Status:** accepted
+- **Superseded in part:** DEC-056 introduces Upstash Redis for rate limiting
+  only. Redis caching, session storage, and background jobs remain excluded
+  from V1.
+- **Status:** accepted; partially superseded by DEC-056 (rate limiting only)
 
 ---
 
@@ -1848,8 +1851,9 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
     order number, recipient, and link; extra data is unnecessary PII surface.
   - Applying this to customer orders — they already have account history and
     normally store no access token.
-  - IP-level rate limiting in V1 — no shared limiter exists (DEC-013); the
-    per-order cooldown is the concrete requirement.
+  - IP-level rate limiting in V1 — no shared limiter existed then (DEC-013),
+    so the per-order cooldown was the concrete requirement; DEC-056 later
+    added distributed IP-level limits to this endpoint.
   - Server-side confirmation of the checkout confirm-email — it is a typo
     guard in the browser, not an authorization control.
 - **Implications:** `link_sent_at` is stamped before the provider send, so a
@@ -1922,10 +1926,11 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
     anti-enumeration guarantee), and `authWrite` (10 req / 60s on POST auth
     mutations).
   - Degrade cleanly across environments: `NODE_ENV === "test"` bypasses by
-    default so concurrency integration tests never trip synthetic 429s; local
-    development without Upstash credentials falls back to a bounded in-memory
-    sliding-window store; transient Upstash network errors log a redacted error
-    name and fail open so a Redis blip never blocks checkout.
+    default (overridable with `RATE_LIMIT_FORCE_ENABLE=1`) so concurrency
+    integration tests never trip synthetic 429s; local development without
+    both Upstash credentials falls back to a bounded (5,000-key), per-process
+    in-memory sliding-window store; transient Upstash network errors log a
+    redacted error name and fail open so a Redis blip never blocks checkout.
 - **Rejected alternatives:**
   - PostgreSQL-backed rate-limit counters — shifts DoS write amplification onto
     the primary OLTP database pool.
@@ -1933,7 +1938,11 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
     availability during transient third-party blips.
 - **Implications:** `TooManyRequestsError` (`429 RATE_LIMITED` + `Retry-After`)
   joins the standard error envelope in `handle()`. Deployments configure
-  `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as a pair.
+  `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as a pair; if either
+  is missing, the application uses the per-process fallback, whose counters are
+  not shared across instances. The Upstash limiter also keeps a per-instance
+  `ephemeralCache` so repeat flooders are blocked without spending Redis
+  commands.
 - **Status:** accepted
 
 ---

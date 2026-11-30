@@ -54,7 +54,7 @@ The backlog is delivered in two stages:
 - Coupons and discounts — deferred: complexity (discount calculation, expiry, usage-limit rules).
 - Wishlist — deferred: low priority versus core conversion flows.
 - Media management UI — deferred: not critical for now.
-- Redis-based caching and rate limiting — deferred: extra infrastructure/dependency (Redis — DEC-013).
+- Redis-based caching — deferred: extra infrastructure/dependency (DEC-013). Rate limiting is implemented separately with Upstash Redis (DEC-056).
 
 ## Version 2 (Future)
 - Product reviews

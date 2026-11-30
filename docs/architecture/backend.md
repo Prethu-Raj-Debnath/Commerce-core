@@ -98,6 +98,18 @@ export const GET = handle<Context>(async (_request, context) => {
   `src/lib/db/errors.ts` (unique → `ConflictError`, FK/RESTRICT →
   `NotFoundError`/`ConflictError`) — driver detail never reaches the API layer.
 
+## Rate limiting
+
+- Public mutation routes call `enforceRateLimit(request, tier)` from
+  `src/lib/rate-limit/index.ts` before body/DB reads (DEC-056): `checkout`
+  (5/60s), `cartWrite` (30/60s), `orderLookup` (5/15m), and `authWrite`
+  (10/60s on auth POSTs).
+- Rejections use `TooManyRequestsError` → `429 RATE_LIMITED` with a
+  `Retry-After` header in the standard error envelope.
+- With both `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` set, limits
+  are enforced across instances; otherwise a per-process in-memory window is
+  used. Tests bypass limiting unless `RATE_LIMIT_FORCE_ENABLE=1`.
+
 ## Module boundaries (as applied)
 
 - **Inventory owns stock; Catalog does not depend on it.** An `inventory` row

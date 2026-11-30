@@ -299,6 +299,9 @@ decision, deferred until that phase.
 - **Logging** is cross-cutting infrastructure, not owned by any domain
   module. Every module logs its own significant actions through a shared
   mechanism.
+- **Rate limiting** is cross-cutting infrastructure applied at the public
+  mutation boundary (route handlers) per client IP, not a domain
+  responsibility; the shared mechanism lives in `src/lib/rate-limit` (DEC-056).
 - **Configuration** lives outside the domain layer entirely — an
   infrastructure concern, not a business one.
 - **Error handling** has two layers: each module defines its own domain
