@@ -1,13 +1,14 @@
 /**
  * Fails production startup fast when required configuration is missing or
- * malformed (DEC-055). Vercel-only, so a local `pnpm build && pnpm start` is
- * never blocked, and skipped during the build phase itself.
+ * malformed (DEC-055). Scoped strictly to `VERCEL_ENV === "production"` so
+ * Vercel Preview builds and local `pnpm build && pnpm start` are never blocked,
+ * and skipped during the build phase itself.
  */
 export async function register(): Promise<void> {
   if (
     process.env.NEXT_RUNTIME !== "nodejs" ||
     process.env.NODE_ENV !== "production" ||
-    process.env.VERCEL !== "1" ||
+    process.env.VERCEL_ENV !== "production" ||
     process.env.NEXT_PHASE === "phase-production-build"
   ) {
     return;

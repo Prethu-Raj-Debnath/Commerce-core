@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { register } from "@/instrumentation";
 import { findEnvProblems } from "@/lib/config/env-check";
+import { resolveSiteUrl } from "@/lib/config/site";
 
 const REQUIRED_VARIABLES = [
   "NEON_DATABASE_URL",
@@ -141,5 +143,55 @@ describe("findEnvProblems", () => {
         expect(problem).not.toContain(value);
       }
     }
+  });
+});
+
+describe("resolveSiteUrl (BUG-001)", () => {
+  it("falls back to NEXT_PUBLIC_APP_URL when APP_URL is empty or whitespace", () => {
+    expect(
+      resolveSiteUrl({
+        APP_URL: "",
+        NEXT_PUBLIC_APP_URL: "https://shop.distinctive-origin.test/",
+      }),
+    ).toBe("https://shop.distinctive-origin.test");
+
+    expect(
+      resolveSiteUrl({
+        APP_URL: "   ",
+        NEXT_PUBLIC_APP_URL: "https://shop.distinctive-origin.test///",
+      }),
+    ).toBe("https://shop.distinctive-origin.test");
+  });
+
+  it("falls back to localhost when both APP_URL and NEXT_PUBLIC_APP_URL are empty", () => {
+    expect(resolveSiteUrl({ APP_URL: "", NEXT_PUBLIC_APP_URL: "  " })).toBe(
+      "http://localhost:3000",
+    );
+  });
+});
+
+describe("instrumentation register() (OPS-001)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("does not throw on Vercel preview deployments even with incomplete prod vars", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("STRIPE_SECRET_KEY", "");
+
+    await expect(register()).resolves.toBeUndefined();
+  });
+
+  it("throws fast on Vercel production runtime when required vars are invalid", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("VERCEL", "1");
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("STRIPE_SECRET_KEY", "pk_wrong_prefix");
+
+    await expect(register()).rejects.toThrow(/Invalid production configuration/);
   });
 });

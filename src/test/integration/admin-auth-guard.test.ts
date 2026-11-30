@@ -16,6 +16,7 @@ import AdminLayout from "@/app/(admin)/admin/layout";
 import AdminDashboardPage from "@/app/(admin)/admin/page";
 import { ForbiddenError, UnauthorizedError } from "@/lib/api/errors";
 import { authorizeAdminPage, requireAdmin } from "@/lib/auth/server";
+import { resetDatabase } from "@/test/db";
 
 beforeEach(() => {
   getSession.mockReset();
@@ -197,16 +198,22 @@ describe("AdminDashboardPage (DEC-040)", () => {
     const html = renderToStaticMarkup(await AdminDashboardPage());
 
     expect(html).toContain("403 — Access Denied");
-    expect(html).not.toContain("Welcome to the Commerce-Core administration panel.");
+    expect(html).not.toContain(
+      "Overview of your store. Sales figures cover paid, shipped and delivered orders.",
+    );
+    expect(html).not.toContain("Recent Orders");
   });
 
   it("renders the dashboard for admins", async () => {
+    await resetDatabase();
     getSession.mockResolvedValue(adminSession());
 
     const html = renderToStaticMarkup(await AdminDashboardPage());
 
-    expect(html).toContain("Admin Dashboard");
-    expect(html).toContain("Welcome to the Commerce-Core administration panel.");
+    expect(html).toContain("Dashboard");
+    expect(html).toContain(
+      "Overview of your store. Sales figures cover paid, shipped and delivered orders.",
+    );
     expect(html).not.toContain("403 — Access Denied");
   });
 });

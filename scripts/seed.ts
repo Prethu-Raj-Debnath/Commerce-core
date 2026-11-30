@@ -9,6 +9,7 @@ import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/lib/db/client";
+import { pgErrorCode } from "@/lib/db/errors";
 import { account, users } from "@/lib/db/schema";
 
 async function seedAdmin(): Promise<void> {
@@ -73,6 +74,9 @@ async function seed(): Promise<void> {
 }
 
 seed().catch((error: unknown) => {
-  console.error("Database seed failed.", error);
+  console.error("Database seed failed.", {
+    name: error instanceof Error ? error.name : typeof error,
+    code: pgErrorCode(error),
+  });
   process.exitCode = 1;
 });

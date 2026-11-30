@@ -1,4 +1,22 @@
 /**
+ * Resolves the canonical public base URL (DEC-004, DEC-055).
+ *
+ * Uses trimmed truthiness (`||`) rather than nullish coalescing (`??`) so an
+ * empty or whitespace-only `APP_URL=""` falls back cleanly instead of producing
+ * an empty URL that crashes `new URL(siteConfig.url)` at runtime.
+ */
+export function resolveSiteUrl(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const raw =
+    env.APP_URL?.trim() ||
+    env.NEXT_PUBLIC_APP_URL?.trim() ||
+    "http://localhost:3000";
+
+  return raw.replace(/\/+$/, "");
+}
+
+/**
  * Site-wide application configuration.
  *
  * `currency` is the single store-wide currency of DEC-020: configured here,
@@ -21,7 +39,7 @@ export const siteConfig = {
   label:"Github",href:"https://github.com/Prethu-Raj-Debnath"
 },
 {
-  label:"LinkedIn",href:"https://www.linkedin.com/in/prethu-raj-debnath-7a7961290/"
+  label:"LinkedIn",href:"https://www.linkedin.com/in/prethu-raj-debnath/"
 }
 ] as ReadonlyArray<{ label: string; href: string }>,
   /**
@@ -30,11 +48,7 @@ export const siteConfig = {
    * stays as a fallback for older local setups. siteConfig.url must only be
    * used in server code.
    */
-  url: (
-    process.env.APP_URL ??
-    process.env.NEXT_PUBLIC_APP_URL ??
-    "http://localhost:3000"
-  ).replace(/\/+$/, ""),
+  url: resolveSiteUrl(),
   /**
    * Display timezone for all dates. Vercel runs in UTC, so dates must be
    * formatted explicitly in the store's timezone. Analytics bucketing
