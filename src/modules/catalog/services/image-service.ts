@@ -5,7 +5,7 @@
  * Deliberately NOT a provider abstraction — Cloudinary is the only provider
  * for V1, and this file is the single place its SDK is touched.
  */
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { BadRequestError, NotFoundError } from "@/lib/api/errors";
 import { getCloudinary } from "@/lib/cloudinary/client";
@@ -105,6 +105,7 @@ export async function addProductImage(
   altText?: string,
 ): Promise<ProductImage> {
   assertValidImage(file);
+  await assertProductExists(productId);
 
   const [{ maxOrder }] = await db
     .select({
@@ -146,17 +147,60 @@ export async function addProductImage(
 }
 
 /**
+ * Validates that a direct-upload image URL is an HTTPS asset on this project's
+ * configured Cloudinary account without path traversal segments (SEC-003).
+ */
+export function isValidCloudinaryImageUrl(
+  url: string,
+  cloudName = process.env.CLOUDINARY_CLOUD_NAME,
+): boolean {
+  if (!cloudName) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.protocol === "https:" &&
+      parsed.hostname === "res.cloudinary.com" &&
+      parsed.pathname.startsWith(`/${cloudName}/`) &&
+      !parsed.pathname.split("/").includes("..")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function hasUnsafePublicIdSegments(publicId: string): boolean {
+  return (
+    publicId.includes("\\") ||
+    publicId
+      .split("/")
+      .some((segment) => segment === "" || segment === "." || segment === "..")
+  );
+}
+
+/**
  * Persist an image uploaded by the browser with a product-bound Cloudinary
- * signature. The public-id prefix is the server-side boundary: a signed upload
- * for one product cannot be attached to another product record.
+ * signature. Both the `publicId` folder prefix and the Cloudinary delivery URL
+ * are verified server-side (SEC-003).
  */
 export async function addDirectProductImage(
   productId: string,
   image: DirectProductImage,
 ): Promise<ProductImage> {
   const expectedPrefix = `commerce-core/products/${productId}/`;
-  if (!image.publicId.startsWith(expectedPrefix)) {
+  if (
+    !image.publicId.startsWith(expectedPrefix) ||
+    hasUnsafePublicIdSegments(image.publicId)
+  ) {
     throw new BadRequestError("Image does not belong to this product.");
+  }
+
+  if (!isValidCloudinaryImageUrl(image.url)) {
+    throw new BadRequestError(
+      "Image URL must be an https URL on this Cloudinary account.",
+    );
   }
 
   await assertProductExists(productId);
@@ -236,11 +280,21 @@ export async function attachSeedProductImage(
   };
 }
 
-export async function deleteProductImage(imageId: string): Promise<void> {
+export async function deleteProductImage(
+  productId: string,
+  imageId: string,
+): Promise<void> {
+  await assertProductExists(productId);
+
   const [row] = await db
     .select()
     .from(productImages)
-    .where(eq(productImages.id, imageId))
+    .where(
+      and(
+        eq(productImages.id, imageId),
+        eq(productImages.product_id, productId),
+      ),
+    )
     .limit(1);
 
   if (!row) {
@@ -251,7 +305,14 @@ export async function deleteProductImage(imageId: string): Promise<void> {
   // reference and the asset never drift apart.
   await deleteFromCloudinary(row.cloudinary_public_id);
 
-  await db.delete(productImages).where(eq(productImages.id, imageId));
+  await db
+    .delete(productImages)
+    .where(
+      and(
+        eq(productImages.id, imageId),
+        eq(productImages.product_id, productId),
+      ),
+    );
 }
 
 export async function reorderProductImages(

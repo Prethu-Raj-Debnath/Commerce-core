@@ -20,6 +20,7 @@ vi.mock("@/lib/cloudinary/client", () => ({
 
 import { POST as createSignature } from "@/app/api/admin/uploads/signature/route";
 import { POST as persistDirectImage } from "@/app/api/admin/products/[id]/images/direct/route";
+import { DELETE as deleteProductImageRoute } from "@/app/api/admin/products/[id]/images/[imageId]/route";
 import { PATCH as reorderImages } from "@/app/api/admin/products/[id]/images/reorder/route";
 import * as imageService from "@/modules/catalog/services/image-service";
 import * as productService from "@/modules/catalog/services/product-service";
@@ -225,5 +226,57 @@ describe("direct product image endpoints", () => {
     expect(response.status).toBe(400);
     expect(await errorCode(response)).toBe("BAD_REQUEST");
     expect(await imageService.listProductImages(product.id)).toEqual([]);
+  });
+
+  it("rejects non-Cloudinary URLs, traversal segments, and cross-product image deletion (SEC-003, SEC-004)", async () => {
+    const destroyMock = vi.fn().mockResolvedValue({ result: "ok" });
+    getCloudinary.mockReturnValue({
+      utils: { api_sign_request: apiSignRequest },
+      uploader: { destroy: destroyMock },
+    });
+
+    const productA = await makeProduct();
+    const productB = await makeProduct();
+    getSession.mockResolvedValue(adminSession());
+
+    const nonCloudinary = await persistDirectImage(
+      jsonRequest(`/api/admin/products/${productA.id}/images/direct`, "POST", {
+        publicId: `commerce-core/products/${productA.id}/image-a`,
+        url: "https://evil.example.com/image-a.jpg",
+      }),
+      context(productA.id),
+    );
+    expect(nonCloudinary.status).toBe(400);
+
+    const traversal = await persistDirectImage(
+      jsonRequest(`/api/admin/products/${productA.id}/images/direct`, "POST", {
+        publicId: `commerce-core/products/${productA.id}/../${productB.id}/image-a`,
+        url: "https://res.cloudinary.com/test-cloud/image/upload/image-a.jpg",
+      }),
+      context(productA.id),
+    );
+    expect(traversal.status).toBe(400);
+
+    const validOnB = await persistDirectImage(
+      jsonRequest(`/api/admin/products/${productB.id}/images/direct`, "POST", {
+        publicId: `commerce-core/products/${productB.id}/image-b`,
+        url: "https://res.cloudinary.com/test-cloud/image/upload/image-b.jpg",
+      }),
+      context(productB.id),
+    );
+    expect(validOnB.status).toBe(201);
+    const createdImageB = await validOnB.json();
+
+    // Attempting to delete Product B's image through Product A's route must 404
+    const crossDelete = await deleteProductImageRoute(
+      new Request(
+        `http://localhost/api/admin/products/${productA.id}/images/${createdImageB.id}`,
+        { method: "DELETE" },
+      ),
+      { params: Promise.resolve({ id: productA.id, imageId: createdImageB.id }) },
+    );
+    expect(crossDelete.status).toBe(404);
+    expect(destroyMock).not.toHaveBeenCalled();
+    expect(await imageService.listProductImages(productB.id)).toHaveLength(1);
   });
 });

@@ -4,6 +4,7 @@ import { BadRequestError, NotFoundError } from "@/lib/api/errors";
 import { handle } from "@/lib/api/handler";
 import { json } from "@/lib/api/responses";
 import { parseBody } from "@/lib/api/validation";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { resolveCartRequest } from "@/modules/cart/cart-session";
 import * as cartService from "@/modules/cart/services/cart-service";
 import { updateCartItemSchema } from "@/modules/cart/validation";
@@ -13,6 +14,7 @@ type Context = { params: Promise<{ variantId: string }> };
 const uuid = z.uuid();
 
 export const PATCH = handle<Context>(async (request, context) => {
+  await enforceRateLimit(request, "cartWrite");
   const { variantId } = await context.params;
   if (!uuid.safeParse(variantId).success) {
     throw new BadRequestError("Invalid variant id.");
@@ -41,6 +43,7 @@ export const PATCH = handle<Context>(async (request, context) => {
 });
 
 export const DELETE = handle<Context>(async (request, context) => {
+  await enforceRateLimit(request, "cartWrite");
   const { variantId } = await context.params;
   if (!uuid.safeParse(variantId).success) {
     throw new BadRequestError("Invalid variant id.");

@@ -100,5 +100,18 @@ export function findEnvProblems(
     problems.push('STRIPE_SECRET_KEY must start with "sk_".');
   }
 
+  const hasUpstashUrl = isPresent(env.UPSTASH_REDIS_REST_URL);
+  const hasUpstashToken = isPresent(env.UPSTASH_REDIS_REST_TOKEN);
+  if (hasUpstashUrl !== hasUpstashToken) {
+    problems.push(
+      "UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must both be set when configuring Upstash.",
+    );
+  } else if (hasUpstashUrl) {
+    const upstashUrl = parseUrl(env.UPSTASH_REDIS_REST_URL!.trim());
+    if (upstashUrl === null || upstashUrl.protocol !== "https:") {
+      problems.push("UPSTASH_REDIS_REST_URL must be a valid https URL.");
+    }
+  }
+
   return problems;
 }

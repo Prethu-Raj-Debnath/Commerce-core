@@ -13,6 +13,7 @@ export type ApiErrorCode =
   | "NOT_FOUND"
   | "CONFLICT"
   | "INVARIANT_VIOLATION"
+  | "RATE_LIMITED"
   | "PAYMENT_PROVIDER_ERROR"
   | "INTERNAL";
 
@@ -85,5 +86,17 @@ export class InvariantError extends ApiError {
 export class PaymentProviderError extends ApiError {
   constructor() {
     super(502, "PAYMENT_PROVIDER_ERROR", "Payment provider error.");
+  }
+}
+
+export class TooManyRequestsError extends ApiError {
+  readonly retryAfterSeconds: number;
+
+  constructor(
+    retryAfterSeconds: number,
+    message = "Too many requests. Please try again shortly.",
+  ) {
+    super(429, "RATE_LIMITED", message);
+    this.retryAfterSeconds = Math.max(1, Math.ceil(retryAfterSeconds));
   }
 }

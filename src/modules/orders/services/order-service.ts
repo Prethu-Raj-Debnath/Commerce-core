@@ -16,9 +16,17 @@ import {
   sql,
 } from "drizzle-orm";
 
+import { getTableColumns } from "drizzle-orm";
 import { orderItems, orders } from "@/lib/db/schema";
 import type { DbExecutor } from "@/lib/db/types";
 import { accessTokensMatch } from "../access-token";
+
+/**
+ * Days a guest bearer `access_token` remains valid for URL-based reads and
+ * link resends (SEC-006, DEC-057). Verified account owners (`user_id`) retain
+ * permanent access to claimed orders via DEC-052.
+ */
+export const GUEST_ORDER_TOKEN_TTL_DAYS = 90;
 
 export type ShippingSnapshot = {
   name: string;
@@ -349,21 +357,26 @@ export async function getOrderForViewer(
   executor: DbExecutor,
   viewer: OrderViewer,
 ): Promise<OrderView | null> {
-  const [order] = await executor
-    .select()
+  const [row] = await executor
+    .select({
+      order: getTableColumns(orders),
+      tokenWithinTtl: sql<boolean>`${orders.created_at} >= now() - interval '${sql.raw(String(GUEST_ORDER_TOKEN_TTL_DAYS))} days'`,
+    })
     .from(orders)
     .where(eq(orders.order_number, viewer.orderNumber))
     .limit(1);
 
-  if (!order) {
+  if (!row) {
     return null;
   }
 
-  const authorized =
-    (viewer.userId !== null && order.user_id === viewer.userId) ||
-    accessTokensMatch(order.access_token, viewer.accessToken);
+  const { order, tokenWithinTtl } = row;
+  const authorizedByOwner =
+    viewer.userId !== null && order.user_id === viewer.userId;
+  const authorizedByGuestToken =
+    tokenWithinTtl && accessTokensMatch(order.access_token, viewer.accessToken);
 
-  if (!authorized) {
+  if (!authorizedByOwner && !authorizedByGuestToken) {
     return null;
   }
 
@@ -443,6 +456,7 @@ export async function requestOrderLinkResend(
         sql`lower(${orders.email}) = lower(${data.email})`,
         inArray(orders.status, [...PURCHASED_ORDER_STATUSES]),
         isNotNull(orders.access_token),
+        sql`${orders.created_at} >= now() - interval '${sql.raw(String(GUEST_ORDER_TOKEN_TTL_DAYS))} days'`,
         sql`(
           ${orders.link_sent_at} IS NULL
           OR ${orders.link_sent_at} < now() - interval '${sql.raw(String(ORDER_LINK_RESEND_COOLDOWN_MINUTES))} minutes'

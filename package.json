@@ -2,6 +2,7 @@
   "name": "commerce-core",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@11.20.0",
   "engines": {
     "node": ">=22"
   },
@@ -10,10 +11,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "typecheck": "tsc --noEmit",
     "db:generate": "dotenv -e .env.local -- drizzle-kit generate",
     "db:generate:test": "dotenv -e .env.local -- drizzle-kit generate --config=drizzle.test.config.ts",
     "db:migrate": "dotenv -e .env.local -- drizzle-kit migrate",
     "db:migrate:test": "dotenv -e .env.local -- drizzle-kit migrate --config=drizzle.test.config.ts",
+    "db:migrate:ci": "drizzle-kit migrate --config=drizzle.test.config.ts",
     "db:migrate:prod": "dotenv -e .env.prod-seed -- drizzle-kit migrate",
     "db:seed:prod": "dotenv -e .env.prod-seed -- tsx scripts/seed.ts",
     "db:seed:tech:prod": "dotenv -e .env.prod-seed -- tsx scripts/seed-tech.ts",
@@ -26,6 +29,7 @@
     "seed:upload:dev": "dotenv -e .env.local -- tsx scripts/upload-images.ts --env dev",
     "db:check-test": "dotenv -e .env.local -- tsx scripts/check-test-db.ts",
     "test": "vitest run",
+    "test:unit": "vitest run src/test/unit",
     "test:watch": "vitest",
     "test:integration": "vitest run --dir src/test"
   },
@@ -33,6 +37,8 @@
     "@base-ui/react": "^1.6.0",
     "@better-auth/drizzle-adapter": "^1.6.25",
     "@neondatabase/serverless": "^1.1.0",
+    "@upstash/ratelimit": "^2.2.3",
+    "@upstash/redis": "^1.41.1",
     "better-auth": "^1.6.25",
     "class-variance-authority": "^0.7.1",
     "cloudinary": "^2.11.0",
@@ -40,6 +46,7 @@
     "drizzle-orm": "^0.45.2",
     "lucide-react": "^1.25.0",
     "next": "16.2.10",
+    "pg": "^8.23.1",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "resend": "^6.18.1",
@@ -52,6 +59,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "dotenv": "^17.4.2",

@@ -24,9 +24,10 @@ export function errorResponse(
   code: ApiErrorCode,
   message: string,
   details?: unknown,
+  headers?: HeadersInit,
 ): NextResponse<ErrorPayload> {
   return NextResponse.json(
     { error: { code, message, ...(details !== undefined ? { details } : {}) } },
-    { status },
+    { status, ...(headers !== undefined ? { headers } : {}) },
   );
 }

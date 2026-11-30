@@ -1,6 +1,7 @@
 import { handle } from "@/lib/api/handler";
 import { json } from "@/lib/api/responses";
 import { parseBody } from "@/lib/api/validation";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { resolveCartRequest } from "@/modules/cart/cart-session";
 import { startCheckout } from "@/modules/checkout/services/checkout-service";
 import { checkoutInputSchema } from "@/modules/checkout/validation";
@@ -16,6 +17,7 @@ import { checkoutInputSchema } from "@/modules/checkout/validation";
  * stale.
  */
 export const POST = handle(async (request) => {
+  await enforceRateLimit(request, "checkout");
   const input = await parseBody(request, checkoutInputSchema);
   const { identity, setCookie } = await resolveCartRequest(request, {
     createGuestToken: false,

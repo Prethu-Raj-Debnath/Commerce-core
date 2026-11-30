@@ -1,7 +1,10 @@
+import { after } from "next/server";
+
 import { handle } from "@/lib/api/handler";
 import { json } from "@/lib/api/responses";
 import { siteConfig } from "@/lib/config/site";
 import { db } from "@/lib/db/client";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { sendOrderLinkEmail } from "@/modules/notifications/services/email-service";
 import {
   ORDER_LOOKUP_GENERIC_MESSAGE,
@@ -17,10 +20,11 @@ import { requestOrderLinkResend } from "@/modules/orders/services/order-service"
  *
  * The response is deliberately identical for every input: a match, a
  * non-match, and a malformed body all return the same generic message with
- * 200. That keeps the endpoint from becoming an order-number/email oracle.
- * `Cache-Control` is explicit because the response is per-request.
+ * 200. Email delivery is scheduled via `after()` (SEC-005) so the Resend API
+ * round-trip cannot be used as a response-timing enumeration oracle.
  */
 export const POST = handle(async (request) => {
+  await enforceRateLimit(request, "orderLookup");
   const input = await readLookupInput(request);
 
   if (input !== null) {
@@ -28,11 +32,18 @@ export const POST = handle(async (request) => {
 
     if (match !== null) {
       const orderUrl = `${siteConfig.url}/orders/${match.orderNumber}?token=${match.accessToken}`;
-      await sendOrderLinkEmail({
-        orderNumber: match.orderNumber,
-        email: match.email,
-        orderUrl,
-      });
+      const task = () =>
+        sendOrderLinkEmail({
+          orderNumber: match.orderNumber,
+          email: match.email,
+          orderUrl,
+        });
+
+      try {
+        after(task);
+      } catch {
+        void task();
+      }
     }
   }
 

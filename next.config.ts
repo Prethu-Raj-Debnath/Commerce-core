@@ -1,8 +1,10 @@
 import path from "node:path";
 import type { NextConfig } from "next";
 
-const redirectFromHost = process.env.REDIRECT_FROM_HOST;
-const appUrl = process.env.APP_URL?.replace(/\/+$/, "");
+// Evaluated at `next build` time when Next.js compiles the redirect table;
+// both variables must be available during the build step if host redirects are enabled.
+const redirectFromHost = process.env.REDIRECT_FROM_HOST?.trim();
+const appUrl = process.env.APP_URL?.trim().replace(/\/+$/, "");
 
 const nextConfig: NextConfig = {
   turbopack: {
@@ -15,19 +17,43 @@ const nextConfig: NextConfig = {
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],
   },
   async headers() {
-    // Order pages may be reached through a guest access-token link; never leak
-    // that URL through Referer, browser/proxy caches, or search indexes
-    // (DEC-053). The metadata files also set referrer/noindex, but headers are
-    // the enforcement point and cover every response under the paths.
-    const sensitiveOrderHeaders = [
+    // Baseline browser security headers across every route (SEC-002).
+    // `form-action` allows Stripe Checkout redirects; `frame-ancestors 'none'`
+    // + `X-Frame-Options: DENY` block clickjacking on /admin and /account.
+    const globalSecurityHeaders = [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "DENY" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      {
+        key: "Strict-Transport-Security",
+        value: "max-age=63072000; includeSubDomains; preload",
+      },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(), microphone=(), geolocation=()",
+      },
+      {
+        key: "Content-Security-Policy",
+        value:
+          "frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://checkout.stripe.com; object-src 'none'",
+      },
+    ];
+
+    // Pages that may carry bearer tokens in query parameters (guest order
+    // access tokens, password reset tokens, email verification links) must
+    // never leak through Referer, shared caches, or search indexes (DEC-053, SEC-002).
+    const sensitiveTokenHeaders = [
       { key: "Referrer-Policy", value: "no-referrer" },
       { key: "Cache-Control", value: "no-store" },
       { key: "X-Robots-Tag", value: "noindex" },
     ];
 
     return [
-      { source: "/orders/:path*", headers: sensitiveOrderHeaders },
-      { source: "/checkout/success", headers: sensitiveOrderHeaders },
+      { source: "/:path*", headers: globalSecurityHeaders },
+      { source: "/orders/:path*", headers: sensitiveTokenHeaders },
+      { source: "/checkout/success", headers: sensitiveTokenHeaders },
+      { source: "/reset-password", headers: sensitiveTokenHeaders },
+      { source: "/verify-email", headers: sensitiveTokenHeaders },
     ];
   },
   async redirects() {
