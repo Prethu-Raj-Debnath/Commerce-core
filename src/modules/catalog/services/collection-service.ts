@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { cache } from "react";
 
 import {
   BadRequestError,
@@ -259,13 +260,13 @@ export async function setCollectionProducts(
 
 /* Storefront Reads */
 
-export async function listPublishedCollections() {
+export const listPublishedCollections = cache(async () => {
   return db
     .select()
     .from(collections)
     .where(eq(collections.is_published, true))
     .orderBy(asc(collections.name));
-}
+});
 
 const MAX_PREVIEW_IMAGES = 4;
 

@@ -401,6 +401,21 @@ export async function listStorefrontProducts(
   };
 }
 
+/**
+ * Lightweight slug projection for `/sitemap.xml` (PERF-002). Enforces the exact
+ * same `purchasableCondition()` (DEC-015) without scanning variants, inventory,
+ * or images across multiple paginated round-trips.
+ */
+export async function listPurchasableProductSlugs(): Promise<string[]> {
+  const rows = await db
+    .select({ slug: products.slug })
+    .from(products)
+    .where(purchasableCondition())
+    .orderBy(desc(products.created_at), desc(products.id));
+
+  return rows.map((row) => row.slug);
+}
+
 export async function getStorefrontProduct(
   slug: string,
 ): Promise<StorefrontProductDetail> {

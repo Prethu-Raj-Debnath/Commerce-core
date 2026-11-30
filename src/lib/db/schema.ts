@@ -312,7 +312,6 @@ export const collections = pgTable(
       .defaultNow(),
   },
   (table) => [
-    index("collections_slug_idx").on(table.slug),
     index("collections_is_published_idx").on(table.is_published),
   ],
 );
@@ -749,6 +748,13 @@ export const orders = pgTable(
     index("orders_user_id_created_at_idx").on(
       table.user_id,
       table.created_at.desc(),
+    ),
+    // Backs admin dashboard sales windows & 14-day revenue chart (PERF-002).
+    index("orders_status_paid_at_idx").on(table.status, table.paid_at),
+    // Backs /admin/orders and dashboard recentOrders newest-first scans (PERF-002).
+    index("orders_created_at_order_number_idx").on(
+      table.created_at.desc(),
+      table.order_number.desc(),
     ),
     // Supports the verified-email guest-order claim (DEC-052): a single
     // `lower(email)` lookup restricted to unclaimed rows.

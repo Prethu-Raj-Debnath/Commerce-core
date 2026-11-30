@@ -1,4 +1,5 @@
 import { asc, eq } from "drizzle-orm";
+import { cache } from "react";
 
 import { ConflictError, NotFoundError } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
@@ -10,9 +11,9 @@ import {
 import { categories } from "@/lib/db/schema";
 import type { CreateCategoryInput, UpdateCategoryInput } from "../validation";
 
-export async function listCategories() {
+export const listCategories = cache(async () => {
   return db.select().from(categories).orderBy(asc(categories.name));
-}
+});
 
 export async function getCategory(id: string) {
   const [row] = await db
