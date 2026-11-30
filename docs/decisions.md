@@ -1970,7 +1970,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 - **Context:** DEC-026 adopted `@neondatabase/serverless` `Pool` for
   transactional support on Neon. However, `@neondatabase/serverless` speaks
   Neon's WebSocket proxy protocol (`wss://<host>/v2`), not raw PostgreSQL TCP
-  wire protocol — preventing GitHub Actions `services: postgres` (`postgres:16`
+  wire protocol — preventing GitHub Actions `services: postgres` (`postgres:17`
   on `localhost:5432`) and local Docker PostgreSQL instances from running the
   integration suite without external cloud dependencies.
 - **Chosen:** `src/lib/db/driver.ts` inspects the connection URL hostname:
@@ -1987,5 +1987,7 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
 - **Implications:** Production and Neon development environments continue using
   Neon's pooled WebSocket driver unchanged, while GitHub Actions CI and
   contributors cloning the public repository can run all unit and concurrency
-  integration tests against an ephemeral `postgres:16` container at $0 cost.
+  integration tests against an ephemeral `postgres:17` container at $0 cost.
+  The CI image major version must match the managed database: PostgreSQL 17+
+  reports `ON DELETE RESTRICT` violations as `23001`, while 16 reports `23503`.
 - **Status:** accepted

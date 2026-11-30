@@ -114,7 +114,7 @@ function errorConstraint(error: unknown): string | undefined {
 async function expectDbRejection(
   action: () => Promise<unknown>,
   constraint: string,
-  code: string,
+  code: string | readonly string[],
 ): Promise<void> {
   let failure: unknown;
   try {
@@ -124,7 +124,9 @@ async function expectDbRejection(
   }
 
   expect(failure).toBeDefined();
-  expect(pgErrorCode(failure)).toBe(code);
+  expect(typeof code === "string" ? [code] : code).toContain(
+    pgErrorCode(failure),
+  );
   expect(errorConstraint(failure)).toBe(constraint);
 }
 
@@ -317,7 +319,9 @@ describe("commerce schema constraints", () => {
     await expectDbRejection(
       () => db.delete(variants).where(eq(variants.id, variant.id)),
       "order_items_variant_id_variants_id_fk",
-      "23001",
+      // PostgreSQL 17+ reports RESTRICT as 23001 (restrict_violation);
+      // 16 and older report 23503 (foreign_key_violation).
+      ["23001", "23503"],
     );
 
     await expectDbRejection(
