@@ -2,7 +2,9 @@ import { config } from "dotenv";
 
 import { assertSafeTestDatabaseConfig } from "./db-identity";
 
-config({ path: ".env.local" });
+if (process.env.CI !== "true") {
+  config({ path: ".env.local" });
+}
 
 // Point the application's DB client at the test branch for the whole run, so
 // services that import `@/lib/db/client` (they all do) hit test data, never

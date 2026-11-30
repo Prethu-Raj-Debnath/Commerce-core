@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { isNeonConnectionString } from "@/lib/db/driver";
 import {
   assertSafeTestDatabaseConfig,
   isSameDatabase,
@@ -178,5 +179,18 @@ describe("assertSafeTestDatabaseConfig", () => {
     expect(error.message).not.toContain("ep-alpha-123");
     expect(error.message).not.toContain("neon.tech");
     expect(error.message).not.toContain("postgresql://");
+  });
+});
+
+describe("isNeonConnectionString (DEC-058)", () => {
+  it("distinguishes managed Neon endpoints from standard TCP Postgres hosts", () => {
+    expect(isNeonConnectionString(DEV_POOL)).toBe(true);
+    expect(isNeonConnectionString(DEV_DIRECT)).toBe(true);
+    expect(
+      isNeonConnectionString(
+        "postgresql://postgres:postgres@localhost:5432/commerce_core_test",
+      ),
+    ).toBe(false);
+    expect(isNeonConnectionString("not-a-url")).toBe(false);
   });
 });

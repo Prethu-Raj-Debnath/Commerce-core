@@ -1899,3 +1899,93 @@ DEC-002"), not by date or title, so references stay valid if wording changes.
   origin as `BETTER_AUTH_URL`. Existing `NEXT_PUBLIC_APP_URL`-only local setups
   keep working. Any new displayed date must set `timeZone` explicitly.
 - **Status:** accepted
+
+---
+
+## DEC-056: Distributed sliding-window rate limiting with Upstash Redis and graceful fallback
+
+- **Date:** 2026-11-30
+- **Context:** DEC-013 excluded Redis from the Core Release until justified by a
+  concrete bottleneck or security requirement. Because guest checkout reserves
+  `inventory.quantity` immediately in the order-creation transaction before
+  Stripe payment (DEC-032), an unthrottled public `POST /api/checkout` endpoint
+  allows a script to lock 100% of store stock for ~31 minutes per loop
+  (Inventory-Hoarding DoS), flood `carts`/`orders`, and exhaust Stripe/Resend
+  quotas.
+- **Chosen:**
+  - Introduce `@upstash/ratelimit` and `@upstash/redis` isolated inside a single
+    module (`src/lib/rate-limit/index.ts`), superseding DEC-013 specifically for
+    rate limiting (no Redis caching or session storage).
+  - Enforce per-IP sliding-window limits across four mutation surfaces:
+    `checkout` (5 req / 60s), `cartWrite` (30 req / 60s), `orderLookup`
+    (5 req / 15m, evaluated before body/DB reads to preserve DEC-054's
+    anti-enumeration guarantee), and `authWrite` (10 req / 60s on POST auth
+    mutations).
+  - Degrade cleanly across environments: `NODE_ENV === "test"` bypasses by
+    default so concurrency integration tests never trip synthetic 429s; local
+    development without Upstash credentials falls back to a bounded in-memory
+    sliding-window store; transient Upstash network errors log a redacted error
+    name and fail open so a Redis blip never blocks checkout.
+- **Rejected alternatives:**
+  - PostgreSQL-backed rate-limit counters — shifts DoS write amplification onto
+    the primary OLTP database pool.
+  - Hard-failing checkout on Redis network errors — sacrifices revenue
+    availability during transient third-party blips.
+- **Implications:** `TooManyRequestsError` (`429 RATE_LIMITED` + `Retry-After`)
+  joins the standard error envelope in `handle()`. Deployments configure
+  `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` as a pair.
+- **Status:** accepted
+
+---
+
+## DEC-057: 90-day TTL on guest order bearer access tokens
+
+- **Date:** 2026-11-30
+- **Context:** DEC-034 and DEC-052 store raw 256-bit `orders.access_token`
+  values so confirmation and recovery emails share one revocable link without
+  invalidating bookmarks upon account claiming. Leaving bearer URL tokens valid
+  forever, however, creates indefinite exposure if an old link is forwarded or
+  retained in browser history.
+- **Chosen:** Enforce a 90-day read and resend window
+  (`orders.created_at >= now() - interval '90 days'`, evaluated on the database
+  clock) when authorizing via `?token=` in `getOrderForViewer` and
+  `requestOrderLinkResend`. Signed-in verified account owners (`orders.user_id`,
+  DEC-052) retain permanent access to their order history.
+- **Rejected alternatives:**
+  - Clearing `access_token` upon account claim — breaks emailed/bookmarked links
+    immediately (already rejected in DEC-052).
+  - Application-layer token encryption at rest — introduces key-rotation
+    operational overhead disproportional to a read-only receipt capability at
+    SMB scale.
+- **Implications:** Zero schema migration required. Guests viewing an order
+  older than 90 days can still claim permanent access at any time by verifying
+  an account with the checkout email (DEC-052).
+- **Status:** accepted
+
+---
+
+## DEC-058: Dual-transport PostgreSQL driver (Neon WebSocket + node-postgres TCP)
+
+- **Date:** 2026-11-30
+- **Context:** DEC-026 adopted `@neondatabase/serverless` `Pool` for
+  transactional support on Neon. However, `@neondatabase/serverless` speaks
+  Neon's WebSocket proxy protocol (`wss://<host>/v2`), not raw PostgreSQL TCP
+  wire protocol — preventing GitHub Actions `services: postgres` (`postgres:16`
+  on `localhost:5432`) and local Docker PostgreSQL instances from running the
+  integration suite without external cloud dependencies.
+- **Chosen:** `src/lib/db/driver.ts` inspects the connection URL hostname:
+  `*.neon.tech` endpoints use `@neondatabase/serverless` `Pool`
+  (`drizzle-orm/neon-serverless`), while standard PostgreSQL hosts use `pg.Pool`
+  (`drizzle-orm/node-postgres`). `src/test/global-setup.ts` selects the matching
+  Drizzle migrator.
+- **Rejected alternatives:**
+  - Connecting GitHub Actions to a live cloud Neon branch — requires repository
+    secrets on forks/PRs, adds cross-region WebSocket latency, and risks
+    parallel CI runs colliding on shared state.
+  - Running a sidecar Neon WebSocket proxy container in CI — extra moving parts
+    compared to standard `pg.Pool`.
+- **Implications:** Production and Neon development environments continue using
+  Neon's pooled WebSocket driver unchanged, while GitHub Actions CI and
+  contributors cloning the public repository can run all unit and concurrency
+  integration tests against an ephemeral `postgres:16` container at $0 cost.
+- **Status:** accepted

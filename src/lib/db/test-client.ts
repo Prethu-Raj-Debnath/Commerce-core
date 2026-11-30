@@ -1,18 +1,15 @@
-import { Pool } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-serverless";
+import { createDatabaseClient } from "./driver";
 
-import * as schema from "./schema";
-
-// DEC-026: transactional driver so integration tests can wrap each case in a
-// rolled-back transaction. Uses a dedicated Neon branch (TEST_DATABASE_URL).
-const connectionString = process.env.TEST_DATABASE_URL;
+// DEC-026, DEC-058: transactional test client supporting both dedicated Neon
+// test branches and ephemeral TCP PostgreSQL containers in CI.
+const connectionString = process.env.TEST_DATABASE_URL?.trim();
 
 if (!connectionString) {
   throw new Error(
-    "TEST_DATABASE_URL is not configured. Use a dedicated Neon test branch.",
+    "TEST_DATABASE_URL is not configured. Use a dedicated test database.",
   );
 }
 
-const pool = new Pool({ connectionString });
-
-export const testDb = drizzle({ client: pool, schema });
+export const testDb = createDatabaseClient(connectionString, {
+  connectionTimeoutMillis: 15_000,
+});

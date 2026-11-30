@@ -1,13 +1,17 @@
 import { sql } from "drizzle-orm";
 
-import { testDb } from "@/lib/db/test-client";
+import { db } from "@/lib/db/client";
 
 /**
  * Truncate every table between tests. CASCADE follows FKs, so a single
  * statement suffices regardless of dependency order.
+ *
+ * Uses the worker's single `db` pool (pointed at `TEST_DATABASE_URL` by
+ * `src/test/setup.ts`) so `TRUNCATE` and test queries share one pool instead
+ * of contending across two separate WebSocket/TCP pools.
  */
 export async function resetDatabase(): Promise<void> {
-  await testDb.execute(sql`
+  await db.execute(sql`
     TRUNCATE TABLE
       stripe_events,
       payments,
@@ -36,5 +40,5 @@ export async function resetDatabase(): Promise<void> {
   `);
 
   // Standalone sequences are not covered by RESTART IDENTITY.
-  await testDb.execute(sql`ALTER SEQUENCE order_number_seq RESTART WITH 1000`);
+  await db.execute(sql`ALTER SEQUENCE order_number_seq RESTART WITH 1000`);
 }

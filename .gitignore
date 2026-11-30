@@ -40,8 +40,9 @@ docs/personal-goal.md
 docs/issues.md
 /.commandcode/
 
-# Windows redirect artifact
+# Windows redirect artifact & local audit snapshots
 /nul
+/repomix-output.xml
 
 # Local seed images & dev manifest (never commit)
 seed-images/
