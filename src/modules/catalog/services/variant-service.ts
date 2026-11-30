@@ -38,16 +38,19 @@ export async function getVariant(id: string) {
   const variant = await db.query.variants.findFirst({
     where: eq(variants.id, id),
     with: {
+      product: { columns: { deleted_at: true } },
       optionValues: { with: { optionValue: { with: { option: true } } } },
       inventory: true,
       image: true,
     },
   });
 
-  if (!variant) {
+  if (!variant || variant.product.deleted_at !== null) {
     throw new NotFoundError("Variant not found.");
   }
-  return variant;
+  const { product: _product, ...rest } = variant;
+  void _product;
+  return rest;
 }
 
 export async function createVariant(
@@ -64,10 +67,15 @@ export async function createVariant(
       await lockProduct(tx, productId);
 
       if (input.imageId) {
-        await assertImageBelongsToProduct(productId, input.imageId);
+        await assertImageBelongsToProduct(productId, input.imageId, tx);
       }
-      await assertOptionValuesBelongToProduct(productId, optionValueIds);
-      await assertUniqueOptionCombination(productId, optionValueIds);
+      await assertOptionValuesBelongToProduct(productId, optionValueIds, tx);
+      await assertUniqueOptionCombination(
+        productId,
+        optionValueIds,
+        undefined,
+        tx,
+      );
 
       const [variant] = await tx
         .insert(variants)
@@ -163,17 +171,23 @@ export async function updateVariant(id: string, input: UpdateVariantInput) {
       await lockProduct(tx, variant.product_id);
 
       if (input.imageId) {
-        await assertImageBelongsToProduct(variant.product_id, input.imageId);
+        await assertImageBelongsToProduct(
+          variant.product_id,
+          input.imageId,
+          tx,
+        );
       }
       if (input.optionValueIds !== undefined) {
         await assertOptionValuesBelongToProduct(
           variant.product_id,
           input.optionValueIds,
+          tx,
         );
         await assertUniqueOptionCombination(
           variant.product_id,
           input.optionValueIds,
           id,
+          tx,
         );
       }
 

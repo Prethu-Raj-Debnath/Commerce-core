@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull } from "drizzle-orm";
 
 import { BadRequestError, ConflictError, NotFoundError } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
@@ -10,6 +10,7 @@ import {
   variantOptionValues,
   variants,
 } from "@/lib/db/schema";
+import type { DbExecutor } from "@/lib/db/types";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -21,14 +22,13 @@ type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
  *
  * Only `products.id` is ever locked, and always before touching `variants` /
  * `product_categories`, so these operations cannot deadlock against each
- * other. The product must exist for any of them, so the lock always targets a
- * real row.
+ * other. Soft-deleted products are excluded so deleted items cannot be mutated.
  */
 export async function lockProduct(tx: Transaction, productId: string) {
   const [row] = await tx
     .select()
     .from(products)
-    .where(eq(products.id, productId))
+    .where(and(eq(products.id, productId), isNull(products.deleted_at)))
     .for("update")
     .limit(1);
 
@@ -38,11 +38,14 @@ export async function lockProduct(tx: Transaction, productId: string) {
   return row;
 }
 
-export async function assertProductExists(productId: string): Promise<void> {
-  const [row] = await db
+export async function assertProductExists(
+  productId: string,
+  executor: DbExecutor = db,
+): Promise<void> {
+  const [row] = await executor
     .select({ id: products.id })
     .from(products)
-    .where(eq(products.id, productId))
+    .where(and(eq(products.id, productId), isNull(products.deleted_at)))
     .limit(1);
 
   if (!row) {
@@ -50,10 +53,17 @@ export async function assertProductExists(productId: string): Promise<void> {
   }
 }
 
-export async function getVariantOrThrow(variantId: string) {
-  const [row] = await db
-    .select()
+export async function getVariantOrThrow(
+  variantId: string,
+  executor: DbExecutor = db,
+) {
+  const [row] = await executor
+    .select(getTableColumns(variants))
     .from(variants)
+    .innerJoin(
+      products,
+      and(eq(variants.product_id, products.id), isNull(products.deleted_at)),
+    )
     .where(eq(variants.id, variantId))
     .limit(1);
 
@@ -70,13 +80,23 @@ function normalize(values: string[]): string {
 export async function assertOptionValuesBelongToProduct(
   productId: string,
   optionValueIds: string[],
+  executor: DbExecutor = db,
 ): Promise<void> {
   if (optionValueIds.length === 0) {
     return;
   }
 
-  const rows = await db
-    .select({ id: productOptionValues.id })
+  if (new Set(optionValueIds).size !== optionValueIds.length) {
+    throw new BadRequestError(
+      "Duplicate option values are not allowed on a variant.",
+    );
+  }
+
+  const rows = await executor
+    .select({
+      id: productOptionValues.id,
+      optionId: productOptionValues.option_id,
+    })
     .from(productOptionValues)
     .innerJoin(
       productOptions,
@@ -89,9 +109,16 @@ export async function assertOptionValuesBelongToProduct(
       ),
     );
 
-  if (rows.length !== new Set(optionValueIds).size) {
+  if (rows.length !== optionValueIds.length) {
     throw new BadRequestError(
       "One or more option values do not belong to this product.",
+    );
+  }
+
+  const distinctOptions = new Set(rows.map((row) => row.optionId));
+  if (distinctOptions.size !== rows.length) {
+    throw new BadRequestError(
+      "A variant cannot select more than one value for the same option.",
     );
   }
 }
@@ -104,10 +131,11 @@ export async function assertUniqueOptionCombination(
   productId: string,
   optionValueIds: string[],
   excludeVariantId?: string,
+  executor: DbExecutor = db,
 ): Promise<void> {
   const target = normalize(optionValueIds);
 
-  const siblings = await db
+  const siblings = await executor
     .select({ id: variants.id })
     .from(variants)
     .where(eq(variants.product_id, productId));
@@ -120,7 +148,7 @@ export async function assertUniqueOptionCombination(
     return;
   }
 
-  const links = await db
+  const links = await executor
     .select({
       variantId: variantOptionValues.variant_id,
       optionValueId: variantOptionValues.option_value_id,
@@ -148,8 +176,9 @@ export async function assertUniqueOptionCombination(
 export async function assertImageBelongsToProduct(
   productId: string,
   imageId: string,
+  executor: DbExecutor = db,
 ): Promise<void> {
-  const [row] = await db
+  const [row] = await executor
     .select({ id: productImages.id })
     .from(productImages)
     .where(

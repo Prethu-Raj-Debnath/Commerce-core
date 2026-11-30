@@ -509,6 +509,38 @@ describe("getAdminDashboardMetrics — 14-day revenue series", () => {
     expect(metrics.sales.last30Days.revenue).toBe(3000);
     expect(seriesRevenue).toBe(metrics.sales.last30Days.revenue - 2000);
   });
+
+  it("excludes exact 14-day boundary from bucket 14 and safely sums beyond int32 max (BUG-007)", async () => {
+    const exactFourteenDaysAgo = new Date(NOW.getTime() - 14 * DAY_MS);
+    const justInsideWindow = new Date(NOW.getTime() - 14 * DAY_MS + 1000);
+
+    await insertOrder({
+      status: "paid",
+      subtotal: 9999,
+      paidAt: exactFourteenDaysAgo,
+    });
+    // Two orders whose combined revenue exceeds Postgres int4 max (2,147,483,647)
+    await insertOrder({
+      status: "paid",
+      subtotal: 1_500_000_000,
+      paidAt: justInsideWindow,
+    });
+    await insertOrder({
+      status: "paid",
+      subtotal: 1_500_000_000,
+      paidAt: new Date(NOW.getTime() - 1000),
+    });
+
+    const metrics = await getAdminDashboardMetrics(db, NOW);
+    const seriesTotal = metrics.revenueSeries.reduce(
+      (sum, point) => sum + point.revenue,
+      0,
+    );
+
+    expect(seriesTotal).toBe(3_000_000_000);
+    expect(metrics.totalPaidRevenue).toBe(3_000_009_999);
+    expect(metrics.sales.allTime.revenue).toBe(3_000_009_999);
+  });
 });
 
 describe("getAdminDashboardMetrics — customers", () => {

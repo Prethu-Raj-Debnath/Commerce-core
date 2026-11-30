@@ -122,30 +122,42 @@ export async function getAdminDashboardMetrics(
   const [orderStats] = await executor
     .select({
       totalOrderCount: sql<number>`count(*)::int`,
-      totalPaidRevenue: sql<number>`coalesce(sum(case when ${orders.status} in ('paid', 'shipped', 'delivered') then ${orders.total} else 0 end), 0)::int`,
+      totalPaidRevenue: sql<string>`coalesce(sum(case when ${orders.status} in ('paid', 'shipped', 'delivered') then ${orders.total} else 0 end), 0)::bigint`.mapWith(
+        Number,
+      ),
       pending: sql<number>`count(*) filter (where ${orders.status} = 'pending')::int`,
       paid: sql<number>`count(*) filter (where ${orders.status} = 'paid')::int`,
       shipped: sql<number>`count(*) filter (where ${orders.status} = 'shipped')::int`,
       delivered: sql<number>`count(*) filter (where ${orders.status} = 'delivered')::int`,
       cancelled: sql<number>`count(*) filter (where ${orders.status} = 'cancelled')::int`,
-      revenueLast7Days: sql<number>`coalesce(sum(${orders.total}) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} >= ${sevenDaysAgo}), 0)::int`,
+      revenueLast7Days: sql<string>`coalesce(sum(${orders.total}) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} >= ${sevenDaysAgo}), 0)::bigint`.mapWith(
+        Number,
+      ),
       ordersLast7Days: sql<number>`count(*) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} >= ${sevenDaysAgo})::int`,
-      revenueLast30Days: sql<number>`coalesce(sum(${orders.total}) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} >= ${thirtyDaysAgo}), 0)::int`,
+      revenueLast30Days: sql<string>`coalesce(sum(${orders.total}) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} >= ${thirtyDaysAgo}), 0)::bigint`.mapWith(
+        Number,
+      ),
       ordersLast30Days: sql<number>`count(*) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} >= ${thirtyDaysAgo})::int`,
-      revenueAllTime: sql<number>`coalesce(sum(${orders.total}) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} is not null), 0)::int`,
+      revenueAllTime: sql<string>`coalesce(sum(${orders.total}) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} is not null), 0)::bigint`.mapWith(
+        Number,
+      ),
       ordersAllTime: sql<number>`count(*) filter (where ${orders.status} in ('paid', 'shipped', 'delivered') and ${orders.paid_at} is not null)::int`,
     })
     .from(orders);
 
   // Rolling 24-hour buckets counted back from `now`: daysAgo 0 is the last 24
-  // hours and daysAgo 13 the oldest retained bucket. Deliberately no calendar
-  // or timezone logic (DEC-048).
+  // hours and daysAgo 13 the oldest retained bucket. Strict `>` on
+  // `fourteenDaysAgo` prevents `now - paid_at == 14 days` from landing in
+  // bucket 14 (which is outside 0..13). Deliberately no calendar or timezone
+  // logic (DEC-048).
   const revenueBucket = sql<number>`floor(extract(epoch from (${now} - ${orders.paid_at})) / 86400)::int`;
 
   const revenueRows = await executor
     .select({
       daysAgo: revenueBucket,
-      revenue: sql<number>`coalesce(sum(${orders.total}), 0)::int`,
+      revenue: sql<string>`coalesce(sum(${orders.total}), 0)::bigint`.mapWith(
+        Number,
+      ),
       orderCount: sql<number>`count(*)::int`,
     })
     .from(orders)
@@ -153,7 +165,7 @@ export async function getAdminDashboardMetrics(
       and(
         sql`${orders.status} in ('paid', 'shipped', 'delivered')`,
         sql`${orders.paid_at} is not null`,
-        sql`${orders.paid_at} >= ${fourteenDaysAgo}`,
+        sql`${orders.paid_at} > ${fourteenDaysAgo}`,
         sql`${orders.paid_at} <= ${now}`,
       ),
     )

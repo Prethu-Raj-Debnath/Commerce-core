@@ -78,7 +78,9 @@ export async function listAdminCustomers(
       role: users.role,
       createdAt: users.createdAt,
       orderCount: sql<number>`count(${orders.id})::int`,
-      totalSpent: sql<number>`coalesce(sum(${orders.total}), 0)::int`,
+      totalSpent: sql<string>`coalesce(sum(${orders.total}), 0)::bigint`.mapWith(
+        Number,
+      ),
     })
     .from(users)
     .leftJoin(

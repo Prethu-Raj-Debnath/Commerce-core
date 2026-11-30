@@ -1,6 +1,27 @@
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 
 import { BadRequestError } from "./errors";
+
+const uuidSchema = z.uuid();
+const ORDER_NUMBER_PATTERN = /^[0-9]{1,9}$/;
+
+export function parseUuidParam(value: string, label = "ID"): string {
+  if (!uuidSchema.safeParse(value).success) {
+    throw new BadRequestError(`Invalid ${label}.`);
+  }
+  return value;
+}
+
+export function parseOrderNumberParam(value: string): number {
+  if (!ORDER_NUMBER_PATTERN.test(value)) {
+    throw new BadRequestError("Invalid order number.");
+  }
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new BadRequestError("Invalid order number.");
+  }
+  return parsed;
+}
 
 export async function parseBody<T>(
   request: Request,

@@ -1,9 +1,13 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 
 import { ConflictError, NotFoundError } from "@/lib/api/errors";
 import { db } from "@/lib/db/client";
 import { isReferencedViolation, isUniqueViolation } from "@/lib/db/errors";
-import { productOptionValues, productOptions } from "@/lib/db/schema";
+import {
+  productOptionValues,
+  productOptions,
+  products,
+} from "@/lib/db/schema";
 import { assertProductExists } from "./shared";
 
 export async function listOptions(productId: string) {
@@ -18,8 +22,15 @@ export async function listOptions(productId: string) {
 
 async function getOptionOrThrow(optionId: string) {
   const [row] = await db
-    .select()
+    .select(getTableColumns(productOptions))
     .from(productOptions)
+    .innerJoin(
+      products,
+      and(
+        eq(productOptions.product_id, products.id),
+        isNull(products.deleted_at),
+      ),
+    )
     .where(eq(productOptions.id, optionId))
     .limit(1);
 
@@ -83,8 +94,19 @@ export async function deleteOption(optionId: string): Promise<void> {
 
 async function getOptionValueOrThrow(valueId: string) {
   const [row] = await db
-    .select()
+    .select(getTableColumns(productOptionValues))
     .from(productOptionValues)
+    .innerJoin(
+      productOptions,
+      eq(productOptionValues.option_id, productOptions.id),
+    )
+    .innerJoin(
+      products,
+      and(
+        eq(productOptions.product_id, products.id),
+        isNull(products.deleted_at),
+      ),
+    )
     .where(eq(productOptionValues.id, valueId))
     .limit(1);
 

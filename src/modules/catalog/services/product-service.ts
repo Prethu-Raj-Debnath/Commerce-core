@@ -22,7 +22,7 @@ async function getProductRowOrThrow(productId: string) {
   const [row] = await db
     .select()
     .from(products)
-    .where(eq(products.id, productId))
+    .where(and(eq(products.id, productId), isNull(products.deleted_at)))
     .limit(1);
 
   if (!row) {

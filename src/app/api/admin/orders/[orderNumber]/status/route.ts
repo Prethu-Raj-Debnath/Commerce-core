@@ -1,9 +1,8 @@
 import { z } from "zod";
 
-import { BadRequestError } from "@/lib/api/errors";
 import { handle } from "@/lib/api/handler";
 import { json } from "@/lib/api/responses";
-import { parseBody } from "@/lib/api/validation";
+import { parseBody, parseOrderNumberParam } from "@/lib/api/validation";
 import { requireAdmin } from "@/lib/auth/server";
 import { db } from "@/lib/db/client";
 import { transitionOrderStatus } from "@/modules/admin/services/order-admin-service";
@@ -13,14 +12,6 @@ const updateOrderStatusSchema = z.object({
 });
 
 type Context = { params: Promise<{ orderNumber: string }> };
-
-function parseOrderNumber(value: string): number {
-  const parsed = Number(value);
-  if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new BadRequestError("Invalid order number.");
-  }
-  return parsed;
-}
 
 /**
  * Admin fulfillment transition (DEC-027, DEC-042).
@@ -33,7 +24,7 @@ export const PATCH = handle<Context>(async (request, context) => {
   await requireAdmin();
 
   const { orderNumber } = await context.params;
-  const parsedOrderNumber = parseOrderNumber(orderNumber);
+  const parsedOrderNumber = parseOrderNumberParam(orderNumber);
   const input = await parseBody(request, updateOrderStatusSchema);
 
   await db.transaction((tx) =>

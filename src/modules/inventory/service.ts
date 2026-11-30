@@ -77,33 +77,40 @@ export async function setLowStockThreshold(
 ): Promise<StockLevel> {
   assertQuantity(lowStockThreshold);
 
-  return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(inventory)
-      .where(eq(inventory.variant_id, variantId))
-      .limit(1);
-
-    if (existing) {
-      const [row] = await tx
-        .update(inventory)
-        .set({ low_stock_threshold: lowStockThreshold, updated_at: new Date() })
+  try {
+    return await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(inventory)
         .where(eq(inventory.variant_id, variantId))
+        .limit(1);
+
+      if (existing) {
+        const [row] = await tx
+          .update(inventory)
+          .set({ low_stock_threshold: lowStockThreshold, updated_at: new Date() })
+          .where(eq(inventory.variant_id, variantId))
+          .returning();
+        return { quantity: row.quantity, lowStockThreshold: row.low_stock_threshold };
+      }
+
+      const [row] = await tx
+        .insert(inventory)
+        .values({ variant_id: variantId, low_stock_threshold: lowStockThreshold })
+        .onConflictDoUpdate({
+          target: inventory.variant_id,
+          set: { low_stock_threshold: lowStockThreshold, updated_at: new Date() },
+        })
         .returning();
+
       return { quantity: row.quantity, lowStockThreshold: row.low_stock_threshold };
+    });
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      throw new NotFoundError("Variant not found.");
     }
-
-    const [row] = await tx
-      .insert(inventory)
-      .values({ variant_id: variantId, low_stock_threshold: lowStockThreshold })
-      .onConflictDoUpdate({
-        target: inventory.variant_id,
-        set: { low_stock_threshold: lowStockThreshold, updated_at: new Date() },
-      })
-      .returning();
-
-    return { quantity: row.quantity, lowStockThreshold: row.low_stock_threshold };
-  });
+    throw error;
+  }
 }
 
 /**

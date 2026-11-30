@@ -158,11 +158,13 @@ export function ProductForm({
   async function updateCategories(productId: string) {
     const original = new Set(product?.categoryIds ?? []);
     const selected = new Set(categoryIds);
-    const changes: Promise<Response>[] = [];
+    const additions: Promise<Response>[] = [];
 
+    // Link newly selected categories BEFORE unlinking removed ones so swapping
+    // a published product's sole category never trips DEC-019a's ≥1 guard.
     for (const categoryId of selected) {
       if (!original.has(categoryId)) {
-        changes.push(
+        additions.push(
           fetch(`/api/admin/products/${productId}/categories`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -171,9 +173,19 @@ export function ProductForm({
         );
       }
     }
+
+    if (additions.length > 0) {
+      const addedResponses = await Promise.all(additions);
+      const failedAdd = addedResponses.find((response) => !response.ok);
+      if (failedAdd) {
+        throw new Error(await readErrorMessage(failedAdd));
+      }
+    }
+
+    const removals: Promise<Response>[] = [];
     for (const categoryId of original) {
       if (!selected.has(categoryId)) {
-        changes.push(
+        removals.push(
           fetch(`/api/admin/products/${productId}/categories/${categoryId}`, {
             method: "DELETE",
           }),
@@ -181,10 +193,12 @@ export function ProductForm({
       }
     }
 
-    const responses = await Promise.all(changes);
-    const failed = responses.find((response) => !response.ok);
-    if (failed) {
-      throw new Error(await readErrorMessage(failed));
+    if (removals.length > 0) {
+      const removedResponses = await Promise.all(removals);
+      const failedRemove = removedResponses.find((response) => !response.ok);
+      if (failedRemove) {
+        throw new Error(await readErrorMessage(failedRemove));
+      }
     }
   }
 
@@ -692,19 +706,39 @@ export function ProductForm({
                   <Input id="variant-price" type="number" min="0" step="1" value={variantPrice} onChange={(event) => setVariantPrice(event.target.value)} required disabled={isPending} />
                 </FormField>
               </div>
-              {product.options.filter((option) => option.values.length > 0).map((option) => (
-                <fieldset key={option.id} className="space-y-2">
-                  <legend className="text-sm font-medium">{option.name}</legend>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {option.values.map((value) => (
-                      <label key={value.id} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:bg-muted/40 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50">
-                        <input type="checkbox" checked={variantValues.includes(value.id)} onChange={() => setVariantValues((selected) => selected.includes(value.id) ? selected.filter((id) => id !== value.id) : [...selected, value.id])} disabled={isPending} className="mt-1 size-4 rounded border-input accent-primary" />
-                        {value.value}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              ))}
+              {product.options
+                .filter((option) => option.values.length > 0)
+                .map((option) => {
+                  const groupIds = new Set(option.values.map((v) => v.id));
+                  return (
+                    <fieldset key={option.id} className="space-y-2">
+                      <legend className="text-sm font-medium">{option.name}</legend>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {option.values.map((value) => (
+                          <label
+                            key={value.id}
+                            className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-sm hover:bg-muted/50 has-[:checked]:border-primary has-[:checked]:bg-muted/40 has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50"
+                          >
+                            <input
+                              type="radio"
+                              name={`variant-option-${option.id}`}
+                              checked={variantValues.includes(value.id)}
+                              onChange={() =>
+                                setVariantValues((selected) => [
+                                  ...selected.filter((id) => !groupIds.has(id)),
+                                  value.id,
+                                ])
+                              }
+                              disabled={isPending}
+                              className="mt-1 size-4 border-input accent-primary"
+                            />
+                            {value.value}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  );
+                })}
               <Button type="submit" disabled={isPending}>Add variant</Button>
             </form>
           </div>

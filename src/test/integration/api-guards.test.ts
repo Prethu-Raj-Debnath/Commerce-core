@@ -11,6 +11,8 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 import { GET as listCategories } from "@/app/api/admin/categories/route";
+import { GET as getAdminProduct } from "@/app/api/admin/products/[id]/route";
+import { PATCH as updateOrderStatus } from "@/app/api/admin/orders/[orderNumber]/status/route";
 import { NotFoundError } from "@/lib/api/errors";
 import { handle } from "@/lib/api/handler";
 import { resetDatabase } from "@/test/db";
@@ -55,6 +57,28 @@ describe("admin route guards", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual([]);
+  });
+
+  it("returns 400 BAD_REQUEST instead of 500 on malformed UUID or orderNumber params (BUG-005)", async () => {
+    getSession.mockResolvedValue({ user: { role: "admin" }, session: {} });
+
+    const badUuidRes = await getAdminProduct(
+      new Request("http://test/api/admin/products/not-a-uuid"),
+      { params: Promise.resolve({ id: "not-a-uuid" }) },
+    );
+    expect(badUuidRes.status).toBe(400);
+    expect((await badUuidRes.json()).error.code).toBe("BAD_REQUEST");
+
+    const badOrderRes = await updateOrderStatus(
+      new Request("http://test/api/admin/orders/1e3/status", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: "shipped" }),
+      }),
+      { params: Promise.resolve({ orderNumber: "1e3" }) },
+    );
+    expect(badOrderRes.status).toBe(400);
+    expect((await badOrderRes.json()).error.code).toBe("BAD_REQUEST");
   });
 });
 
