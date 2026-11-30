@@ -17,6 +17,7 @@ const compactPriceFormatter = new Intl.NumberFormat(siteConfig.currency.locale, 
   currency: siteConfig.currency.code,
   notation: "compact",
   maximumFractionDigits: 1,
+  trailingZeroDisplay: "stripIfInteger",
 })
 
 /**
